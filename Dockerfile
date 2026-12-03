@@ -1,6 +1,6 @@
 # ==============================================================================
 # Multi-Branch Sales & Distribution System (GT & MT Channels)
-# Production-ready Dockerfile for Laravel 11 on PHP 8.3-FPM
+# Production-ready Dockerfile for Laravel 11 on PHP 8.3-FPM (Optimized Build)
 # ==============================================================================
 
 FROM php:8.3-fpm-alpine
@@ -12,32 +12,16 @@ WORKDIR /var/www/html
 ARG PUID=1000
 ARG PGID=1000
 
-# Install system dependencies and build tools
-RUN apk add --no-cache \
-    bash \
-    curl \
-    git \
-    libpng \
-    libpng-dev \
-    libjpeg-turbo \
-    libjpeg-turbo-dev \
-    freetype \
-    freetype-dev \
-    libzip \
-    libzip-dev \
-    zip \
-    unzip \
-    icu-libs \
-    icu-dev \
-    libpq \
-    postgresql-dev \
-    oniguruma-dev \
-    linux-headers \
-    $PHPIZE_DEPS
+# Install helper resmi ekstensi PHP (menggunakan precompiled packages, memangkas waktu build)
+COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
 
-# Configure and install PHP extensions
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) \
+# Install sistem dasar & ekstensi PHP lengkap
+RUN apk add --no-cache \
+        bash \
+        curl \
+        git \
+        libpq \
+    && install-php-extensions \
         pdo \
         pdo_pgsql \
         pdo_mysql \
@@ -48,15 +32,8 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
         bcmath \
         intl \
         opcache \
-        gd
-
-# Install Redis extension via PECL
-RUN pecl install -o -f redis \
-    && docker-php-ext-enable redis \
-    && rm -rf /tmp/pear
-
-# Remove build-only dependencies to keep image lean
-RUN apk del $PHPIZE_DEPS postgresql-dev libpng-dev libjpeg-turbo-dev freetype-dev libzip-dev icu-dev
+        gd \
+        redis
 
 # Install Composer
 COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
@@ -71,11 +48,10 @@ RUN addgroup -g ${PGID} www && \
 
 # Copy entrypoint script
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
 
 # Expose PHP-FPM port
 EXPOSE 9000
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["php-fpm"]
-

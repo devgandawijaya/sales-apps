@@ -6,6 +6,7 @@ services:
       args:
         PUID: 1000
         PGID: 1000
+    image: sales_app:latest
     container_name: sales_app
     restart: unless-stopped
     working_dir: /var/www/html
@@ -86,6 +87,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PUID: 1000
+        PGID: 1000
+    image: sales_queue_worker:latest
     container_name: sales_queue_worker
     restart: unless-stopped
     working_dir: /var/www/html
@@ -103,6 +108,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PUID: 1000
+        PGID: 1000
+    image: sales_scheduler:latest
     container_name: sales_scheduler
     restart: unless-stopped
     working_dir: /var/www/html
