@@ -41,6 +41,9 @@ class SalesOrder extends Model
         'notes',
         'quotation_id',
         'rejection_reason',
+        'cancelled_by',
+        'cancelled_at',
+        'cancellation_reason',
     ];
 
     protected $casts = [
@@ -53,6 +56,7 @@ class SalesOrder extends Model
         'grand_total' => 'decimal:2',
         'approval_level' => 'integer',
         'approved_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function branch(): BelongsTo

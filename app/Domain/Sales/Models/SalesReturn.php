@@ -30,11 +30,14 @@ class SalesReturn extends Model
         'status',
         'approved_by',
         'notes',
+        'rejection_reason',
+        'rejected_at',
     ];
 
     protected $casts = [
         'return_date' => 'date',
         'total_amount' => 'decimal:2',
+        'rejected_at' => 'datetime',
     ];
 
     public function branch(): BelongsTo

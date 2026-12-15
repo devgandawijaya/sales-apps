@@ -38,6 +38,28 @@
         </div>
     @endif
 
+    <!-- Filter Bar Cabang & Tanggal -->
+    <form method="GET" action="{{ route('sales.approvals.index') }}" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <div class="sm:col-span-4">
+            <select name="branch_id" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+                <option value="">Semua Cabang</option>
+                @foreach($branches ?? [] as $br)
+                    <option value="{{ $br->id }}" {{ request('branch_id') == $br->id ? 'selected' : '' }}>{{ $br->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="sm:col-span-3">
+            <input type="date" name="date_from" value="{{ request('date_from') }}" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-3">
+            <input type="date" name="date_to" value="{{ request('date_to') }}" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2 flex gap-2">
+            <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-slate-900 text-white text-xs font-bold">Filter</button>
+            <a href="{{ route('sales.approvals.index') }}" class="py-2 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-600">Reset</a>
+        </div>
+    </form>
+
     <!-- Orders Awaiting Approval Table -->
     <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div class="overflow-x-auto">

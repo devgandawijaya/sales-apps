@@ -99,6 +99,7 @@ class SalesQuotationController extends Controller
 
                 $subtotal = 0.0;
                 $totalDiscount = 0.0;
+                $taxAmount = 0.0;
                 $itemsToCreate = [];
 
                 foreach ($validated['items'] as $item) {
@@ -120,8 +121,13 @@ class SalesQuotationController extends Controller
                     );
 
                     $qtyInBase = (int) $item['qty_ordered'] * $unit->conversion_factor;
-                    $subtotal += $pricing->grossAmount;
-                    $totalDiscount += $pricing->itemDiscountTotal;
+                    $subtotal = \App\Support\MoneyMath::roundIdr($subtotal + $pricing->grossAmount);
+                    $totalDiscount = \App\Support\MoneyMath::roundIdr($totalDiscount + $pricing->itemDiscountTotal);
+
+                    // Synchronize per-SKU tax calculation (PPN / NON_PPN / PPN_DIBEBASKAN)
+                    $skuTaxRate = $product->effectiveTaxRate();
+                    $skuTaxAmount = \App\Support\MoneyMath::roundIdr($pricing->netAmount * ($skuTaxRate / 100.0));
+                    $taxAmount = \App\Support\MoneyMath::roundIdr($taxAmount + $skuTaxAmount);
 
                     $itemsToCreate[] = [
                         'product_id' => $product->id,
@@ -138,9 +144,8 @@ class SalesQuotationController extends Controller
                     ];
                 }
 
-                $taxableBase = max(0, $subtotal - $totalDiscount);
-                $taxAmount = round($taxableBase * 0.11, 2); // PPN 11%
-                $grandTotal = $taxableBase + $taxAmount;
+                $taxableBase = max(0.0, \App\Support\MoneyMath::roundIdr($subtotal - $totalDiscount));
+                $grandTotal = \App\Support\MoneyMath::roundIdr($taxableBase + $taxAmount);
 
                 $quotation = SalesQuotation::create([
                     'tenant_id' => TenantContext::getTenantId(),

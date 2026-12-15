@@ -82,61 +82,68 @@
                 </div>
             </div>
 
-            <!-- Section 2: Product & Batch -->
+            <!-- Section 2: Product & Batch (Multi-Item) -->
             <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
-                <h3 class="text-xs font-bold uppercase text-slate-600 tracking-wider">2. Rincian Barang yang Diretur</h3>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-bold uppercase text-slate-600 tracking-wider">2. Rincian Barang yang Diretur (Multi-Item)</h3>
+                    <button type="button" onclick="addExtraReturnItemRow()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition">
+                        + Tambah Baris Retur
+                    </button>
+                </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-3 rounded-xl bg-white border border-slate-200">
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Produk *</label>
-                        <select name="product_id" id="returnProductSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="items[0][product_id]" id="returnProductSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             <option value="">-- Pilih Produk --</option>
                             @foreach($products as $p)
-                                <option value="{{ $p->id }}" data-cost="{{ (float) $p->cost_price }}" {{ old('product_id') == $p->id ? 'selected' : '' }}>{{ $p->sku }} - {{ $p->name }}</option>
+                                <option value="{{ $p->id }}" data-cost="{{ (float) $p->cost_price }}" {{ old('items.0.product_id', old('product_id')) == $p->id ? 'selected' : '' }}>{{ $p->sku }} - {{ $p->name }}</option>
                             @endforeach
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan UOM *</label>
-                        <select name="product_unit_id" id="returnUnitSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="items[0][product_unit_id]" id="returnUnitSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             <option value="">-- Pilih Produk Dulu --</option>
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Batch / Lot *</label>
-                        <input type="text" name="batch_number" id="returnBatchInput" list="return-batch-options" value="{{ old('batch_number') }}" required placeholder="Pilih batch produk..."
+                        <input type="text" name="items[0][batch_number]" id="returnBatchInput" list="return-batch-options" value="{{ old('items.0.batch_number', old('batch_number')) }}" required placeholder="Pilih batch produk..."
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono">
                         <datalist id="return-batch-options"></datalist>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah (Kuantitas) *</label>
-                        <input type="number" name="qty" value="{{ old('qty', 1) }}" min="1" required
+                        <input type="number" name="items[0][qty]" value="{{ old('items.0.qty', old('qty', 1)) }}" min="1" required
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-bold">
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Satuan Pengembalian (IDR) *</label>
-                        <input type="number" step="any" name="unit_price" id="returnUnitPriceInput" value="{{ old('unit_price') }}" min="0" required placeholder="Otomatis terisi sesuai satuan"
+                        <input type="number" step="any" name="items[0][unit_price]" id="returnUnitPriceInput" value="{{ old('items.0.unit_price', old('unit_price')) }}" min="0" required placeholder="Otomatis terisi sesuai satuan"
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono font-bold">
                     </div>
 
                     <div class="sm:col-span-3">
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Alasan Retur Standar *</label>
-                        <select name="reason" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="items[0][reason]" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             <option value="">-- Pilih Alasan Retur --</option>
                             @foreach($returnReasons ?? [] as $rVal => $rLabel)
-                                <option value="{{ $rVal }}" {{ old('reason') === $rVal ? 'selected' : '' }}>{{ $rLabel }}</option>
+                                <option value="{{ $rVal }}" {{ old('items.0.reason', old('reason')) === $rVal ? 'selected' : '' }}>{{ $rLabel }}</option>
                             @endforeach
                         </select>
                     </div>
+                </div>
 
-                    <div class="sm:col-span-3">
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
-                        <textarea name="notes" rows="2" placeholder="Detail kronologi kerusakan, kondisi segel, atau catatan supir..." class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">{{ old('notes') }}</textarea>
-                    </div>
+                <div id="extraReturnItemsContainer" class="space-y-3"></div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
+                    <textarea name="notes" rows="2" placeholder="Detail kronologi kerusakan, kondisi segel, atau catatan supir..." class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">{{ old('notes') }}</textarea>
                 </div>
             </div>
 
@@ -240,6 +247,55 @@
                 filterInvoicesByCustomer();
                 suggestWarehouseByReturnType();
                 syncProductUnitsAndBatches();
+
+                let extraReturnIdx = 1;
+                window.addExtraReturnItemRow = function () {
+                    const idx = extraReturnIdx++;
+                    const wrap = document.getElementById('extraReturnItemsContainer');
+                    const prodOptions = Array.from(productSel.options).map(o => `<option value="${o.value}" data-cost="${o.dataset.cost || 0}">${o.textContent}</option>`).join('');
+                    const div = document.createElement('div');
+                    div.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3 rounded-xl bg-white border border-slate-200 items-end';
+                    div.innerHTML = `
+                        <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">Produk *</label>
+                            <select name="items[${idx}][product_id]" onchange="window.syncExtraReturnRow(${idx}, this)" required class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white">${prodOptions}</select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">Satuan *</label>
+                            <select name="items[${idx}][product_unit_id]" id="extraRetUnit_${idx}" required class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">Batch *</label>
+                            <input type="text" name="items[${idx}][batch_number]" id="extraRetBatch_${idx}" required class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 font-mono">
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">Qty *</label>
+                            <input type="number" name="items[${idx}][qty]" value="1" min="1" required class="w-full text-xs px-2 py-2 rounded-lg border border-slate-300">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">Harga *</label>
+                            <input type="number" name="items[${idx}][unit_price]" id="extraRetPrice_${idx}" value="0" min="0" step="any" required class="w-full text-xs px-2 py-2 rounded-lg border border-slate-300 font-mono">
+                        </div>
+                        <div class="sm:col-span-1">
+                            <input type="hidden" name="items[${idx}][reason]" value="Retur multi-item pelanggan">
+                            <button type="button" onclick="this.closest('div.grid').remove()" class="w-full py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">✕</button>
+                        </div>
+                    `;
+                    wrap.appendChild(div);
+                };
+
+                window.syncExtraReturnRow = function (idx, sel) {
+                    const pid = sel.value;
+                    const uSel = document.getElementById('extraRetUnit_' + idx);
+                    const bInp = document.getElementById('extraRetBatch_' + idx);
+                    const pInp = document.getElementById('extraRetPrice_' + idx);
+                    const units = unitMap[pid] || [];
+                    uSel.innerHTML = units.map(u => `<option value="${u.id}" data-factor="${u.factor}">${u.label}</option>`).join('');
+                    const batches = batchMap[pid] || [];
+                    if (batches.length) bInp.value = batches[0];
+                    const cost = parseFloat(sel.options[sel.selectedIndex]?.dataset?.cost || '0') || 0;
+                    if (cost > 0) pInp.value = Math.round(cost);
+                };
             })();
             </script>
 

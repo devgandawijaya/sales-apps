@@ -1246,3 +1246,5 @@
 [2026-12-15 18:03:45] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-FFHKV tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 
 [2026-12-15 18:06:07] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-THH9R tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring."} 
 [2026-12-15 18:06:07] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-RY17R tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 
+[2026-12-15 18:48:00] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-1RPTC tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring."} 
+[2026-12-15 18:48:01] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-ALOF4 tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 

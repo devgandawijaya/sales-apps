@@ -27,21 +27,30 @@
 
         <!-- Filter Form -->
         <form method="GET" action="<?php echo e(route('sales.index')); ?>" class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
-            <div class="sm:col-span-5">
-                <input type="text" name="search" value="<?php echo e(request('search')); ?>" placeholder="Cari nomor SO atau nama pelanggan..."
-                       class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent">
+            <div class="sm:col-span-3">
+                <input type="text" name="search" value="<?php echo e(request('search')); ?>" placeholder="Cari No. SO, PO MT, pelanggan..."
+                       class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
             </div>
 
-            <div class="sm:col-span-3">
-                <select name="channel" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent bg-white">
-                    <option value="">Semua Saluran (GT & MT)</option>
+            <div class="sm:col-span-2">
+                <select name="branch_id" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
+                    <option value="">Semua Cabang</option>
+                    <?php $__currentLoopData = $branches ?? []; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $br): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                        <option value="<?php echo e($br->id); ?>" <?php echo e(request('branch_id') == $br->id ? 'selected' : ''); ?>><?php echo e($br->name); ?></option>
+                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                </select>
+            </div>
+
+            <div class="sm:col-span-2">
+                <select name="channel" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
+                    <option value="">Semua Saluran</option>
                     <option value="GT" <?php echo e(request('channel') === 'GT' ? 'selected' : ''); ?>>General Trade (GT)</option>
                     <option value="MT" <?php echo e(request('channel') === 'MT' ? 'selected' : ''); ?>>Modern Trade (MT)</option>
                 </select>
             </div>
 
-            <div class="sm:col-span-3">
-                <select name="status" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent bg-white">
+            <div class="sm:col-span-2">
+                <select name="status" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
                     <option value="">Semua Status</option>
                     <option value="PENDING_APPROVAL" <?php echo e(request('status') === 'PENDING_APPROVAL' ? 'selected' : ''); ?>>Menunggu Persetujuan</option>
                     <option value="APPROVED" <?php echo e(request('status') === 'APPROVED' ? 'selected' : ''); ?>>Disetujui</option>
@@ -49,10 +58,16 @@
                     <option value="DELIVERED" <?php echo e(request('status') === 'DELIVERED' ? 'selected' : ''); ?>>Selesai Kirim</option>
                     <option value="COMPLETED" <?php echo e(request('status') === 'COMPLETED' ? 'selected' : ''); ?>>Selesai</option>
                     <option value="REJECTED" <?php echo e(request('status') === 'REJECTED' ? 'selected' : ''); ?>>Ditolak</option>
+                    <option value="CANCELLED" <?php echo e(request('status') === 'CANCELLED' ? 'selected' : ''); ?>>Dibatalkan</option>
                 </select>
             </div>
 
-            <div class="sm:col-span-1 flex gap-2">
+            <div class="sm:col-span-2 grid grid-cols-2 gap-1.5">
+                <input type="date" name="date_from" value="<?php echo e(request('date_from')); ?>" title="Tanggal Mulai" class="w-full px-2 py-2 text-[11px] rounded-xl border border-slate-300">
+                <input type="date" name="date_to" value="<?php echo e(request('date_to')); ?>" title="Tanggal Akhir" class="w-full px-2 py-2 text-[11px] rounded-xl border border-slate-300">
+            </div>
+
+            <div class="sm:col-span-1 flex gap-1">
                 <button type="submit" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition">
                     Filter
                 </button>
@@ -111,7 +126,11 @@
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
                                 Diproses
                             </span>
-                            <?php elseif(in_array($order->status, ['REJECTED', 'CANCELLED'])): ?>
+                            <?php elseif($order->status === 'CANCELLED'): ?>
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700 border border-slate-300">
+                                Dibatalkan
+                            </span>
+                            <?php elseif($order->status === 'REJECTED'): ?>
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
                                 Ditolak
                             </span>

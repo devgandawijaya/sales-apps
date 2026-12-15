@@ -91,7 +91,7 @@ class ApproveSalesOrderService
             if (!$wasPendingApproval && $isCredit) {
                 if (!$forceOverride) {
                     $newProjectedCredit = (float) $customer->current_credit_used + (float) $order->grand_total;
-                    $creditLimit = (float) $customer->credit_limit;
+                    $creditLimit = $customer->effectiveCreditLimit();
 
                     if ($newProjectedCredit > $creditLimit) {
                         throw new CreditLimitExceededException(
@@ -258,6 +258,96 @@ class ApproveSalesOrderService
             );
 
             return $order;
+        });
+    }
+
+    /**
+     * Cancel an APPROVED (or PENDING_APPROVAL/DRAFT) Sales Order that has NO Delivery Orders yet.
+     * Atomically releases reserved stock and restores customer credit exposure.
+     */
+    public function cancelSalesOrder(int $salesOrderId, int $userId, string $reason): SalesOrder
+    {
+        $reason = trim($reason);
+        if (strlen($reason) < 5) {
+            throw new InvalidArgumentException('Alasan pembatalan pesanan wajib diisi minimal 5 karakter.');
+        }
+
+        return DB::transaction(function () use ($salesOrderId, $userId, $reason) {
+            /** @var SalesOrder $order */
+            $order = SalesOrder::with('items')
+                ->where('id', $salesOrderId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!in_array($order->status, ['APPROVED', 'PENDING_APPROVAL', 'DRAFT'], true)) {
+                throw new InvalidArgumentException("Pesanan #{$order->so_number} tidak dapat dibatalkan karena sudah berstatus {$order->status}.");
+            }
+
+            if ($order->deliveryOrders()->exists()) {
+                throw new InvalidArgumentException("Pesanan #{$order->so_number} tidak dapat dibatalkan karena sudah memiliki Surat Jalan (Delivery Order) aktif.");
+            }
+
+            $wasReserved = in_array($order->status, ['APPROVED', 'PENDING_APPROVAL'], true);
+
+            if ($wasReserved) {
+                $customer = Customer::where('id', $order->customer_id)->lockForUpdate()->first();
+                if ($customer) {
+                    $usedCredit = strtoupper((string) $customer->payment_type) === 'CREDIT' || (int) $order->payment_term_days > 0;
+                    if ($usedCredit && (float) $customer->current_credit_used > 0) {
+                        $releaseCredit = min((float) $customer->current_credit_used, (float) $order->grand_total);
+                        $customer->decrement('current_credit_used', $releaseCredit);
+                    }
+                }
+
+                foreach ($order->items as $item) {
+                    $qtyToRelease = (int) $item->qty_in_base_uom;
+                    $stockBatches = Stock::where('warehouse_id', $order->warehouse_id)
+                        ->where('product_id', $item->product_id)
+                        ->where('qty_reserved', '>', 0)
+                        ->orderBy('expiry_date', 'desc')
+                        ->lockForUpdate()
+                        ->get();
+
+                    foreach ($stockBatches as $batch) {
+                        if ($qtyToRelease <= 0) {
+                            break;
+                        }
+                        $rel = min($qtyToRelease, (int) $batch->qty_reserved);
+                        $batch->decrement('qty_reserved', $rel);
+                        $qtyToRelease -= $rel;
+                    }
+                }
+            }
+
+            $now = Carbon::now();
+            $order->update([
+                'status' => 'CANCELLED',
+                'cancelled_by' => $userId,
+                'cancelled_at' => $now,
+                'cancellation_reason' => $reason,
+            ]);
+
+            SalesOrderApprovalHistory::create([
+                'sales_order_id' => $order->id,
+                'user_id' => $userId,
+                'action' => 'CANCELLED',
+                'reason' => $reason,
+                'created_at' => $now,
+            ]);
+
+            AuditLoggerService::log(
+                action: 'SALES_ORDER_CANCELLED',
+                entityType: 'SalesOrder',
+                entityId: (string) $order->id,
+                newValues: [
+                    'so_number' => $order->so_number,
+                    'status' => 'CANCELLED',
+                    'cancellation_reason' => $reason,
+                ],
+                userId: $userId
+            );
+
+            return $order->fresh(['customer', 'items', 'warehouse']);
         });
     }
 }

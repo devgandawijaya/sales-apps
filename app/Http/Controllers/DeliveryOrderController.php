@@ -88,7 +88,22 @@ class DeliveryOrderController extends Controller
             'vehicle_plate_number' => 'required|string|max:30',
             'delivery_type' => 'required|in:DIRECT_STORE,CENTRAL_DC,CANVASS_DIRECT',
             'notes' => 'nullable|string|max:500',
+            'item_quantities' => 'nullable|array',
+            'item_quantities.*' => 'nullable|integer|min:0',
         ]);
+
+        $itemQuantities = null;
+        if (!empty($validated['item_quantities']) && is_array($validated['item_quantities'])) {
+            $filtered = [];
+            foreach ($validated['item_quantities'] as $soItemId => $qtyVal) {
+                if ($qtyVal !== null && $qtyVal !== '') {
+                    $filtered[(int) $soItemId] = (int) $qtyVal;
+                }
+            }
+            if (!empty($filtered)) {
+                $itemQuantities = $filtered;
+            }
+        }
 
         try {
             $do = $this->createDeliveryOrderService->execute(
@@ -97,7 +112,8 @@ class DeliveryOrderController extends Controller
                 vehiclePlateNumber: $validated['vehicle_plate_number'],
                 deliveryType: $validated['delivery_type'],
                 notes: $validated['notes'] ?? null,
-                userId: auth()->id()
+                userId: auth()->id(),
+                itemQuantities: $itemQuantities
             );
 
             return redirect()->route('delivery-orders.show', $do->id)

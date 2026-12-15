@@ -95,39 +95,15 @@
             </div>
         </div>
 
-        <!-- Bagian 3: Rincian Produk & Kuantitas -->
-        <div class="pt-4 border-t border-slate-100">
-            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">3. Pemilihan Produk & Satuan</h4>
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                <div class="sm:col-span-5">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Produk</label>
-                    <select name="product_id" id="productSelect" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white" onchange="updateUnits()">
-                        <option value="">-- Pilih Produk --</option>
-                        <?php $__currentLoopData = $products; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $p): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                        <option value="<?php echo e($p->id); ?>" data-sku="<?php echo e($p->sku); ?>"><?php echo e($p->name); ?> (<?php echo e($p->sku); ?>)</option>
-                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                    </select>
-                </div>
-
-                <div class="sm:col-span-3">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan (UOM)</label>
-                    <select name="product_unit_id" id="unitSelect" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                        <!-- Populated by JS -->
-                    </select>
-                </div>
-
-                <div class="sm:col-span-2">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kuantitas (Qty)</label>
-                    <input type="number" name="qty_ordered" id="qtyInput" min="1" value="1" required
-                           class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
-                </div>
-
-                <div class="sm:col-span-2">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Diskon (%)</label>
-                    <input type="number" step="0.1" name="discount_percent1" id="discountInput" min="0" max="100" value="0"
-                           class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
-                </div>
+        <!-- Bagian 3: Rincian Produk & Kuantitas (Multi-Item) -->
+        <div class="pt-4 border-t border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider">3. Pemilihan Produk & Satuan (Multi-Item)</h4>
+                <button type="button" onclick="addSoItemRow()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition">
+                    + Tambah Baris Produk
+                </button>
             </div>
+            <div id="soItemsContainer" class="space-y-3"></div>
         </div>
 
         <!-- Bagian 4: Catatan & Submit -->
@@ -232,32 +208,67 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-        filterWarehousesByBranch();
-        updateCustomerInfo();
-    });
+    let soRowIdx = 0;
 
-    function updateUnits() {
-        const prodId = document.getElementById('productSelect').value;
-        const unitSelect = document.getElementById('unitSelect');
+    function addSoItemRow() {
+        const idx = soRowIdx++;
+        const container = document.getElementById('soItemsContainer');
+        const options = productsData.map(p => `<option value="${p.id}">${p.name} (${p.sku})</option>`).join('');
+        const row = document.createElement('div');
+        row.className = 'so-item-row grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 items-end';
+        row.innerHTML = `
+            <div class="sm:col-span-4">
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Produk *</label>
+                <select name="items[${idx}][product_id]" onchange="populateSoRowUnits(${idx}, this.value)" required class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+                    <option value="">-- Pilih Produk --</option>${options}
+                </select>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Satuan *</label>
+                <select name="items[${idx}][product_unit_id]" id="soUnit_${idx}" required class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"></select>
+            </div>
+            <div class="sm:col-span-1">
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Qty *</label>
+                <input type="number" name="items[${idx}][qty_ordered]" min="1" value="1" required class="w-full px-2 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+            </div>
+            <div class="sm:col-span-1">
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Disk 1%</label>
+                <input type="number" step="0.01" name="items[${idx}][discount_percent_1]" min="0" max="100" value="0" class="w-full px-2 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+            </div>
+            <div class="sm:col-span-1">
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Disk 2%</label>
+                <input type="number" step="0.01" name="items[${idx}][discount_percent_2]" min="0" max="100" value="0" class="w-full px-2 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Disk Nominal</label>
+                <input type="number" step="any" name="items[${idx}][discount_nominal]" min="0" value="0" class="w-full px-2 py-2 text-xs rounded-lg border border-slate-300 bg-white">
+            </div>
+            <div class="sm:col-span-1 text-right">
+                <button type="button" onclick="if(document.querySelectorAll('.so-item-row').length > 1) this.closest('.so-item-row').remove()" class="px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">✕</button>
+            </div>
+        `;
+        container.appendChild(row);
+    }
+
+    function populateSoRowUnits(idx, prodId) {
+        const unitSelect = document.getElementById('soUnit_' + idx);
+        if (!unitSelect) return;
         unitSelect.innerHTML = '';
-
-        if (!prodId) return;
-
         const product = productsData.find(p => p.id == prodId);
         if (product && product.units) {
             product.units.forEach(u => {
                 const opt = document.createElement('option');
                 opt.value = u.id;
-                opt.text = u.unit_name + ' (Isi: ' + u.conversion_factor + ' pcs)';
+                opt.text = u.unit_name + ' (Isi: ' + u.conversion_factor + ')';
                 unitSelect.appendChild(opt);
             });
         }
     }
 
-    // Initialize units for first product
     document.addEventListener('DOMContentLoaded', () => {
-        updateUnits();
+        filterWarehousesByBranch();
+        updateCustomerInfo();
+        addSoItemRow();
     });
 </script>
 <?php $__env->stopSection(); ?>

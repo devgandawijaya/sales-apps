@@ -136,6 +136,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/sales-orders', [SalesOrderController::class, 'store'])->middleware('permission:sales.create')->name('sales.store');
     Route::get('/sales-orders-export', [SalesOrderController::class, 'exportOrders'])->middleware('permission:sales.export')->name('sales.export');
     Route::get('/sales-orders/{id}', [SalesOrderController::class, 'show'])->middleware('permission:sales.view')->name('sales.show');
+    Route::post('/sales-orders/{id}/cancel', [SalesOrderController::class, 'cancel'])->middleware('permission:sales.reject')->name('sales.cancel');
 
     // Delivery Orders / Surat Jalan
     Route::get('/delivery-orders', [DeliveryOrderController::class, 'index'])->middleware('permission:warehouse.view')->name('delivery-orders.index');
@@ -279,6 +280,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/sales-returns', [SalesReturnController::class, 'store'])->middleware('permission:sales.create')->name('returns.store');
     Route::get('/sales-returns/{id}', [SalesReturnController::class, 'show'])->middleware('permission:sales.view')->name('returns.show');
     Route::post('/sales-returns/{id}/approve', [SalesReturnController::class, 'approve'])->middleware('permission:sales.approve')->name('returns.approve');
+    Route::post('/sales-returns/{id}/reject', [SalesReturnController::class, 'reject'])->middleware('permission:sales.approve')->name('returns.reject');
 
     // Rute Salesman & Mapping Kunjungan Toko (+ GPS Optimize Sequence)
     Route::get('/routes', [RoutePlanController::class, 'index'])->middleware('permission:sales.view')->name('routes.index');

@@ -17,12 +17,25 @@ class SalesOrderApprovalController extends Controller
      */
     public function index(Request $request)
     {
-        $orders = SalesOrder::with(['customer', 'salesman', 'branch', 'items.product'])
-            ->where('status', 'PENDING_APPROVAL')
-            ->latest('order_date')
-            ->paginate(15);
+        $query = SalesOrder::with(['customer', 'salesman', 'branch', 'items.product'])
+            ->where('status', 'PENDING_APPROVAL');
 
-        return view('sales.approvals.index', compact('orders'));
+        if ($request->filled('branch_id')) {
+            $query->where('branch_id', (int) $request->branch_id);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('order_date', '>=', (string) $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('order_date', '<=', (string) $request->date_to);
+        }
+
+        $orders = $query->latest('order_date')->paginate(15)->withQueryString();
+        $branches = \App\Domain\Organization\Models\Branch::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
+
+        return view('sales.approvals.index', compact('orders', 'branches'));
     }
 
     /**

@@ -9,19 +9,19 @@ use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductUnit;
 use App\Domain\Sales\DTO\CreateSalesOrderDTO;
 use App\Domain\Sales\DTO\SalesOrderItemDTO;
-use App\Domain\Sales\Exceptions\CreditLimitExceededException;
-use App\Domain\Sales\Exceptions\CustomerInactiveException;
-use App\Domain\Sales\Exceptions\InsufficientStockException;
 use App\Domain\Sales\Models\SalesOrder;
+use App\Domain\Sales\Services\ApproveSalesOrderService;
 use App\Domain\Sales\Services\CreateSalesOrderService;
+use App\Domain\Tenant\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Throwable;
+use Illuminate\Validation\Rule;
 
 class SalesOrderController extends Controller
 {
     public function __construct(
-        protected CreateSalesOrderService $createSalesOrderService
+        protected CreateSalesOrderService $createSalesOrderService,
+        protected ApproveSalesOrderService $approveSalesOrderService
     ) {}
 
     public function index(Request $request)
@@ -29,14 +29,20 @@ class SalesOrderController extends Controller
         $query = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('branches', 'sales_orders.branch_id', '=', 'branches.id')
+            ->leftJoin('users', 'sales_orders.salesman_id', '=', 'users.id')
             ->select(
                 'sales_orders.*',
                 'customers.name as customer_name',
-                'branches.name as branch_name'
+                'branches.name as branch_name',
+                'users.name as salesman_name'
             );
 
-        if ($tenantId = \App\Domain\Tenant\TenantContext::getTenantId()) {
+        if ($tenantId = TenantContext::getTenantId()) {
             $query->where('sales_orders.tenant_id', $tenantId);
+        }
+
+        if ($request->filled('branch_id')) {
+            $query->where('sales_orders.branch_id', (int) $request->branch_id);
         }
 
         if ($request->filled('channel') && in_array($request->channel, ['GT', 'MT'])) {
@@ -47,17 +53,27 @@ class SalesOrderController extends Controller
             $query->where('sales_orders.status', $request->status);
         }
 
+        if ($request->filled('date_from')) {
+            $query->whereDate('sales_orders.order_date', '>=', (string) $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('sales_orders.order_date', '<=', (string) $request->date_to);
+        }
+
         if ($request->filled('search')) {
             $search = '%' . strtolower($request->search) . '%';
             $query->where(function ($q) use ($search) {
                 $q->whereRaw('LOWER(sales_orders.so_number) LIKE ?', [$search])
+                  ->orWhereRaw('LOWER(COALESCE(sales_orders.po_number_mt, \'\')) LIKE ?', [$search])
                   ->orWhereRaw('LOWER(customers.name) LIKE ?', [$search]);
             });
         }
 
         $orders = $query->orderBy('sales_orders.id', 'desc')->paginate(15)->withQueryString();
+        $branches = Branch::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
 
-        return view('sales.index', compact('orders'));
+        return view('sales.index', compact('orders', 'branches'));
     }
 
     public function create()
@@ -72,32 +88,53 @@ class SalesOrderController extends Controller
 
     public function store(Request $request)
     {
-        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId();
         $branchRule = $tenantId
-            ? ['required', \Illuminate\Validation\Rule::exists('branches', 'id')->where('tenant_id', $tenantId)]
+            ? ['required', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)]
             : ['required', 'exists:branches,id'];
         $customerRule = $tenantId
-            ? ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where('tenant_id', $tenantId)]
+            ? ['required', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)]
             : ['required', 'exists:customers,id'];
         $warehouseRule = $tenantId
-            ? ['required', \Illuminate\Validation\Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)]
+            ? ['required', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)]
             : ['required', 'exists:warehouses,id'];
         $productRule = $tenantId
-            ? ['required', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)]
+            ? ['required', Rule::exists('products', 'id')->where('tenant_id', $tenantId)]
             : ['required', 'exists:products,id'];
 
-        $validated = $request->validate([
+        $isMultiItem = is_array($request->input('items')) && count($request->input('items')) > 0;
+
+        $baseRules = [
             'branch_id' => $branchRule,
             'customer_id' => $customerRule,
             'warehouse_id' => $warehouseRule,
             'order_type' => 'required|in:TAKING_ORDER,CANVASS,MODERN_TRADE_PO',
             'po_number_mt' => 'nullable|string|max:100',
-            'product_id' => $productRule,
-            'product_unit_id' => 'required|exists:product_units,id',
-            'qty_ordered' => 'required|integer|min:1',
-            'discount_percent1' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:1000',
-        ]);
+        ];
+
+        if ($isMultiItem) {
+            $itemRules = [
+                'items' => 'required|array|min:1',
+                'items.*.product_id' => $productRule,
+                'items.*.product_unit_id' => 'required|exists:product_units,id',
+                'items.*.qty_ordered' => 'required|integer|min:1',
+                'items.*.discount_percent_1' => 'nullable|numeric|min:0|max:100',
+                'items.*.discount_percent_2' => 'nullable|numeric|min:0|max:100',
+                'items.*.discount_nominal' => 'nullable|numeric|min:0',
+            ];
+        } else {
+            $itemRules = [
+                'product_id' => $productRule,
+                'product_unit_id' => 'required|exists:product_units,id',
+                'qty_ordered' => 'required|integer|min:1',
+                'discount_percent1' => 'nullable|numeric|min:0|max:100',
+                'discount_percent_2' => 'nullable|numeric|min:0|max:100',
+                'discount_nominal' => 'nullable|numeric|min:0',
+            ];
+        }
+
+        $validated = $request->validate(array_merge($baseRules, $itemRules));
 
         $customer = Customer::findOrFail($validated['customer_id']);
         $poNumberMt = !empty($validated['po_number_mt']) ? strtoupper(trim($validated['po_number_mt'])) : null;
@@ -123,12 +160,28 @@ class SalesOrderController extends Controller
         }
 
         try {
-            $itemDto = new SalesOrderItemDTO(
-                productId: (int) $validated['product_id'],
-                productUnitId: (int) $validated['product_unit_id'],
-                qtyOrdered: (int) $validated['qty_ordered'],
-                discountPercent1: (float) ($validated['discount_percent1'] ?? 0)
-            );
+            $itemDtos = [];
+            if ($isMultiItem) {
+                foreach ($validated['items'] as $row) {
+                    $itemDtos[] = new SalesOrderItemDTO(
+                        productId: (int) $row['product_id'],
+                        productUnitId: (int) $row['product_unit_id'],
+                        qtyOrdered: (int) $row['qty_ordered'],
+                        discountPercent1: (float) ($row['discount_percent_1'] ?? 0),
+                        discountPercent2: (float) ($row['discount_percent_2'] ?? 0),
+                        discountNominal: (float) ($row['discount_nominal'] ?? 0)
+                    );
+                }
+            } else {
+                $itemDtos[] = new SalesOrderItemDTO(
+                    productId: (int) $validated['product_id'],
+                    productUnitId: (int) $validated['product_unit_id'],
+                    qtyOrdered: (int) $validated['qty_ordered'],
+                    discountPercent1: (float) ($validated['discount_percent1'] ?? 0),
+                    discountPercent2: (float) ($validated['discount_percent_2'] ?? 0),
+                    discountNominal: (float) ($validated['discount_nominal'] ?? 0)
+                );
+            }
 
             $dto = new CreateSalesOrderDTO(
                 branchId: (int) $validated['branch_id'],
@@ -138,7 +191,7 @@ class SalesOrderController extends Controller
                 orderDate: now()->toDateString(),
                 orderType: $validated['order_type'],
                 poNumberMt: $poNumberMt,
-                items: [$itemDto],
+                items: $itemDtos,
                 notes: $validated['notes'] ?? 'Dibuat melalui Web Sales Portal'
             );
 
@@ -153,12 +206,13 @@ class SalesOrderController extends Controller
 
     public function show($id)
     {
-        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId();
 
         $orderQuery = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('branches', 'sales_orders.branch_id', '=', 'branches.id')
             ->join('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
+            ->leftJoin('users', 'sales_orders.salesman_id', '=', 'users.id')
             ->where('sales_orders.id', $id);
 
         if ($tenantId) {
@@ -174,7 +228,8 @@ class SalesOrderController extends Controller
                 'customers.current_credit_used',
                 'customers.term_of_payment',
                 'branches.name as branch_name',
-                'warehouses.name as warehouse_name'
+                'warehouses.name as warehouse_name',
+                'users.name as salesman_name'
             )
             ->first();
 
@@ -194,26 +249,55 @@ class SalesOrderController extends Controller
             )
             ->get();
 
-        return view('sales.show', compact('order', 'items'));
+        $hasDeliveryOrders = DB::table('delivery_orders')->where('sales_order_id', $id)->exists();
+        $canCancel = in_array($order->status, ['APPROVED', 'PENDING_APPROVAL', 'DRAFT'], true) && !$hasDeliveryOrders;
+
+        return view('sales.show', compact('order', 'items', 'hasDeliveryOrders', 'canCancel'));
+    }
+
+    public function cancel(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'cancellation_reason' => 'required|string|min:5|max:500',
+        ]);
+
+        try {
+            $order = $this->approveSalesOrderService->cancelSalesOrder(
+                salesOrderId: $id,
+                userId: auth()->id() ?? 1,
+                reason: $validated['cancellation_reason']
+            );
+
+            return redirect()->route('sales.show', $order->id)
+                ->with('warning', "Pesanan #{$order->so_number} berhasil dibatalkan (CANCELLED). Reservasi stok dan plafon kredit pelanggan telah dipulihkan.");
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Pembatalan pesanan belum berhasil'));
+        }
     }
 
     public function exportOrders(Request $request)
     {
-        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId();
 
         $query = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('branches', 'sales_orders.branch_id', '=', 'branches.id')
+            ->leftJoin('users', 'sales_orders.salesman_id', '=', 'users.id')
             ->select(
                 'sales_orders.*',
                 'customers.name as customer_name',
                 'customers.channel as customer_channel',
-                'branches.name as branch_name'
+                'branches.name as branch_name',
+                'users.name as salesman_name'
             )
             ->orderBy('sales_orders.id', 'desc');
 
         if ($tenantId) {
             $query->where('sales_orders.tenant_id', $tenantId);
+        }
+
+        if ($request->filled('branch_id')) {
+            $query->where('sales_orders.branch_id', (int) $request->branch_id);
         }
 
         if ($request->filled('channel')) {
@@ -222,6 +306,14 @@ class SalesOrderController extends Controller
 
         if ($request->filled('status')) {
             $query->where('sales_orders.status', $request->status);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('sales_orders.order_date', '>=', (string) $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('sales_orders.order_date', '<=', (string) $request->date_to);
         }
 
         $orders = $query->get();
@@ -239,7 +331,9 @@ class SalesOrderController extends Controller
 
             fputcsv($handle, [
                 'No. Sales Order',
+                'No. PO Modern Trade',
                 'Cabang',
+                'Nama Salesman',
                 'Nama Pelanggan',
                 'Kanal (GT/MT)',
                 'Tanggal Pesanan',
@@ -247,14 +341,16 @@ class SalesOrderController extends Controller
                 'Status',
                 'Subtotal (IDR)',
                 'Diskon On-Invoice (IDR)',
-                'PPN 11% (IDR)',
-                'Grand Total (IDR)'
+                'Pajak PPN (IDR)',
+                'Grand Total (IDR)',
             ]);
 
             foreach ($orders as $o) {
                 fputcsv($handle, [
                     $o->so_number,
+                    $o->po_number_mt ?? '-',
                     $o->branch_name,
+                    $o->salesman_name ?? '-',
                     $o->customer_name,
                     $o->channel,
                     $o->order_date,
@@ -263,7 +359,7 @@ class SalesOrderController extends Controller
                     $o->subtotal,
                     $o->discount_on_invoice,
                     $o->tax_amount,
-                    $o->grand_total
+                    $o->grand_total,
                 ]);
             }
 
@@ -273,4 +369,3 @@ class SalesOrderController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 }
-

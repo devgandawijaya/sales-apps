@@ -32,6 +32,13 @@
                 </a>
             @endif
 
+            @if(!empty($canCancel))
+                <button type="button" onclick="document.getElementById('cancelSoBox').classList.toggle('hidden')"
+                        class="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white shadow-sm transition">
+                    ✕ Batalkan SO
+                </button>
+            @endif
+
             <button onclick="window.print()" class="px-4 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 transition">
                 🖨️ Cetak Dokumen
             </button>
@@ -54,6 +61,21 @@
         <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
             <strong>Alasan Penolakan:</strong> {{ $order->rejection_reason }}
         </div>
+    @endif
+
+    @if($order->status === 'CANCELLED' && !empty($order->cancellation_reason))
+        <div class="p-4 rounded-2xl bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold">
+            <strong>Pesanan Dibatalkan (CANCELLED):</strong> {{ $order->cancellation_reason }}
+        </div>
+    @endif
+
+    @if(!empty($canCancel))
+        <form id="cancelSoBox" action="{{ route('sales.cancel', $order->id) }}" method="POST" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center gap-3" onsubmit="return confirm('Batalkan Pesanan ini? Stok reservasi dan plafon kredit pelanggan akan dikembalikan.');">
+            @csrf
+            <input type="text" name="cancellation_reason" required minlength="5" placeholder="Masukkan alasan pembatalan pesanan (min. 5 karakter)..."
+                   class="flex-1 px-3 py-2 text-xs rounded-xl border border-rose-300 bg-white">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Konfirmasi Batalkan SO</button>
+        </form>
     @endif
 
     <!-- Main Order Invoice Card -->

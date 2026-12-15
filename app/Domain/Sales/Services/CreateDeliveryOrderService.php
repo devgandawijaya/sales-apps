@@ -22,6 +22,7 @@ class CreateDeliveryOrderService
 
     /**
      * Create Delivery Order from an approved Sales Order with strict FEFO, expiry, and stock validation.
+     * Supports optional partial delivery quantities per SO item: [sales_order_item_id => qty_to_ship_base_uom].
      */
     public function execute(
         int $salesOrderId,
@@ -29,7 +30,8 @@ class CreateDeliveryOrderService
         ?string $vehiclePlateNumber = null,
         string $deliveryType = 'DIRECT_STORE',
         ?string $notes = null,
-        ?int $userId = null
+        ?int $userId = null,
+        ?array $itemQuantities = null
     ): DeliveryOrder {
         return DB::transaction(function () use (
             $salesOrderId,
@@ -37,7 +39,8 @@ class CreateDeliveryOrderService
             $vehiclePlateNumber,
             $deliveryType,
             $notes,
-            $userId
+            $userId,
+            $itemQuantities
         ) {
             $tenantId = TenantContext::getTenantId();
 
@@ -51,7 +54,10 @@ class CreateDeliveryOrderService
                 throw new InvalidArgumentException("Surat Jalan hanya dapat dibuat jika pesanan telah disetujui atau sedang diproses.");
             }
 
-            // Pre-validate that every remaining item has sufficient non-expired physical stock
+            // Normalize optional partial quantities map
+            $hasCustomQuantities = is_array($itemQuantities) && count($itemQuantities) > 0;
+
+            // Pre-validate that every requested item has sufficient non-expired physical stock
             $itemPlan = [];
             $today = Carbon::today()->toDateString();
 
@@ -59,6 +65,24 @@ class CreateDeliveryOrderService
                 $qtyRemaining = max(0, (int) $item->qty_in_base_uom - (int) $item->qty_delivered_base_uom);
                 if ($qtyRemaining <= 0) {
                     continue;
+                }
+
+                $qtyToShip = $qtyRemaining;
+                if ($hasCustomQuantities) {
+                    if (!array_key_exists($item->id, $itemQuantities)) {
+                        continue;
+                    }
+                    $requestedPartial = (int) $itemQuantities[$item->id];
+                    if ($requestedPartial <= 0) {
+                        continue;
+                    }
+                    if ($requestedPartial > $qtyRemaining) {
+                        $label = $item->product?->name ?? "Barang #{$item->product_id}";
+                        throw new InvalidArgumentException(
+                            "Jumlah kirim parsial untuk {$label} ({$requestedPartial}) melebihi sisa pesanan yang belum terkirim ({$qtyRemaining})."
+                        );
+                    }
+                    $qtyToShip = $requestedPartial;
                 }
 
                 $batches = Stock::where('warehouse_id', $order->warehouse_id)
@@ -70,18 +94,18 @@ class CreateDeliveryOrderService
                     ->get();
 
                 $totalAvailable = (int) $batches->sum('qty_on_hand');
-                if ($totalAvailable < $qtyRemaining) {
+                if ($totalAvailable < $qtyToShip) {
                     throw new InsufficientStockException(
                         productSku: $item->product?->sku ?? "PRD-{$item->product_id}",
                         productName: $item->product?->name ?? "Barang #{$item->product_id}",
-                        requestedQty: $qtyRemaining,
+                        requestedQty: $qtyToShip,
                         availableQty: $totalAvailable
                     );
                 }
 
                 $itemPlan[] = [
                     'item' => $item,
-                    'qty_needed' => $qtyRemaining,
+                    'qty_needed' => $qtyToShip,
                     'batches' => $batches,
                 ];
             }

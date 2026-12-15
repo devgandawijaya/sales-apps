@@ -249,6 +249,47 @@ class ProcessSalesReturnService
         });
     }
 
+    /**
+     * Reject a PENDING Sales Return with mandatory reason and immutable audit log.
+     */
+    public function rejectReturn(int $returnId, int $approverId, string $reason): SalesReturn
+    {
+        $reason = trim($reason);
+        if (strlen($reason) < 5) {
+            throw new InvalidArgumentException('Alasan penolakan retur wajib diisi minimal 5 karakter.');
+        }
+
+        return DB::transaction(function () use ($returnId, $approverId, $reason) {
+            /** @var SalesReturn $salesReturn */
+            $salesReturn = SalesReturn::where('id', $returnId)->lockForUpdate()->firstOrFail();
+
+            if ($salesReturn->status !== 'PENDING') {
+                throw new InvalidArgumentException("Hanya pengajuan retur berstatus menunggu persetujuan yang dapat ditolak (Status: {$salesReturn->status}).");
+            }
+
+            $salesReturn->update([
+                'status' => 'REJECTED',
+                'approved_by' => $approverId,
+                'rejection_reason' => $reason,
+                'rejected_at' => Carbon::now(),
+            ]);
+
+            AuditLoggerService::log(
+                action: 'SALES_RETURN_REJECTED',
+                entityType: 'SalesReturn',
+                entityId: (string) $salesReturn->id,
+                newValues: [
+                    'return_number' => $salesReturn->return_number,
+                    'status' => 'REJECTED',
+                    'rejection_reason' => $reason,
+                ],
+                userId: $approverId
+            );
+
+            return $salesReturn->fresh(['customer', 'branch', 'warehouse', 'approver']);
+        });
+    }
+
     protected function generateReturnNumber(int $branchId): string
     {
         $prefix = sprintf('SR-B%d-%s-', $branchId, date('Ym'));

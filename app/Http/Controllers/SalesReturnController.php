@@ -94,50 +94,84 @@ class SalesReturnController extends Controller
     public function store(Request $request)
     {
         $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
-        $validated = $request->validate([
+        $productRule = $tenantId
+            ? ['required', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:products,id'];
+
+        $isMultiItem = is_array($request->input('items')) && count($request->input('items')) > 0;
+
+        $baseRules = [
             'branch_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('branches', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:branches,id'],
             'customer_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:customers,id'],
             'warehouse_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:warehouses,id'],
             'return_type' => 'required|in:GOOD_STOCK,BAD_STOCK_EXPIRED,BAD_STOCK_DAMAGED',
             'invoice_id' => $tenantId ? ['nullable', \Illuminate\Validation\Rule::exists('invoices', 'id')->where('tenant_id', $tenantId)] : ['nullable', 'exists:invoices,id'],
-            'product_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:products,id'],
-            'product_unit_id' => 'required|exists:product_units,id',
-            'batch_number' => 'required|string|max:50',
-            'qty' => 'required|integer|min:1',
-            'unit_price' => 'required|numeric|min:0',
-            'reason' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:1000',
-        ]);
+        ];
 
-        // Verify selected unit belongs to the selected product
-        $unitBelongs = ProductUnit::where('id', $validated['product_unit_id'])
-            ->where('product_id', $validated['product_id'])
-            ->exists();
-        if (!$unitBelongs) {
-            return back()->withInput()->withErrors([
-                'product_unit_id' => 'Satuan UOM yang dipilih tidak terdaftar pada produk ini.',
-            ]);
+        if ($isMultiItem) {
+            $itemRules = [
+                'items' => 'required|array|min:1',
+                'items.*.product_id' => $productRule,
+                'items.*.product_unit_id' => 'required|exists:product_units,id',
+                'items.*.batch_number' => 'required|string|max:50',
+                'items.*.qty' => 'required|integer|min:1',
+                'items.*.unit_price' => 'required|numeric|min:0',
+                'items.*.reason' => 'nullable|string|max:255',
+            ];
+        } else {
+            $itemRules = [
+                'product_id' => $productRule,
+                'product_unit_id' => 'required|exists:product_units,id',
+                'batch_number' => 'required|string|max:50',
+                'qty' => 'required|integer|min:1',
+                'unit_price' => 'required|numeric|min:0',
+                'reason' => 'nullable|string|max:255',
+            ];
+        }
+
+        $validated = $request->validate(array_merge($baseRules, $itemRules));
+
+        $rawItems = $isMultiItem
+            ? $validated['items']
+            : [[
+                'product_id' => $validated['product_id'],
+                'product_unit_id' => $validated['product_unit_id'],
+                'batch_number' => $validated['batch_number'],
+                'qty' => $validated['qty'],
+                'unit_price' => $validated['unit_price'],
+                'reason' => $validated['reason'] ?? null,
+            ]];
+
+        $items = [];
+        foreach ($rawItems as $idx => $row) {
+            $unitBelongs = ProductUnit::where('id', $row['product_unit_id'])
+                ->where('product_id', $row['product_id'])
+                ->exists();
+            if (!$unitBelongs) {
+                $errKey = $isMultiItem ? "items.{$idx}.product_unit_id" : 'product_unit_id';
+                return back()->withInput()->withErrors([
+                    $errKey => 'Satuan UOM yang dipilih tidak terdaftar pada produk ini.',
+                ]);
+            }
+            $items[] = [
+                'product_id' => (int) $row['product_id'],
+                'product_unit_id' => (int) $row['product_unit_id'],
+                'batch_number' => trim((string) $row['batch_number']),
+                'qty' => (int) $row['qty'],
+                'unit_price' => (float) $row['unit_price'],
+                'reason' => ($row['reason'] ?? '') ?: 'Retur barang pelanggan',
+            ];
         }
 
         try {
-            $items = [
-                [
-                    'product_id' => (int) $validated['product_id'],
-                    'product_unit_id' => (int) $validated['product_unit_id'],
-                    'batch_number' => trim($validated['batch_number']),
-                    'qty' => (int) $validated['qty'],
-                    'unit_price' => (float) $validated['unit_price'],
-                    'reason' => $validated['reason'] ?: 'Retur barang pelanggan',
-                ]
-            ];
-
             $salesReturn = $this->salesReturnService->createReturn(
                 branchId: (int) $validated['branch_id'],
                 customerId: (int) $validated['customer_id'],
                 warehouseId: (int) $validated['warehouse_id'],
                 returnType: $validated['return_type'],
                 items: $items,
-                invoiceId: $validated['invoice_id'] ? (int) $validated['invoice_id'] : null,
+                invoiceId: !empty($validated['invoice_id']) ? (int) $validated['invoice_id'] : null,
                 notes: $validated['notes'] ?? null,
                 userId: auth()->id()
             );
@@ -176,6 +210,26 @@ class SalesReturnController extends Controller
                 ->with('success', "Pengembalian barang {$salesReturn->return_number} telah disetujui. Stok barang dan saldo tagihan pelanggan telah diperbarui.");
         } catch (\Throwable $e) {
             return back()->with('error', \App\Support\HumanError::translate($e, 'Persetujuan retur belum berhasil'));
+        }
+    }
+
+    public function reject(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'reason' => 'required|string|min:5|max:500',
+        ]);
+
+        try {
+            $salesReturn = $this->salesReturnService->rejectReturn(
+                returnId: (int) $id,
+                approverId: auth()->id() ?? 1,
+                reason: $validated['reason']
+            );
+
+            return redirect()->route('returns.show', $salesReturn->id)
+                ->with('warning', "Pengajuan retur {$salesReturn->return_number} telah ditolak.");
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Penolakan retur belum berhasil'));
         }
     }
 }

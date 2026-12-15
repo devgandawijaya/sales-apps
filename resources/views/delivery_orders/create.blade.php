@@ -63,6 +63,35 @@
                             <span class="font-extrabold text-blue-600">Rp {{ number_format($selectedOrder->grand_total, 0, ',', '.') }}</span>
                         </div>
                     </div>
+
+                    <!-- Rincian Qty Kirim Parsial per Item -->
+                    <div class="mt-3 p-3 bg-white rounded-lg border border-slate-200 space-y-2">
+                        <div class="text-[11px] font-bold text-slate-700 uppercase">Pengaturan Qty Kirim (Mendukung Pengiriman Parsial dalam Base UOM)</div>
+                        <table class="w-full text-left text-xs">
+                            <thead class="text-[10px] text-slate-500 uppercase border-b border-slate-100">
+                                <tr>
+                                    <th class="py-1.5">Produk</th>
+                                    <th class="py-1.5 text-center">Sisa Belum Dikirim</th>
+                                    <th class="py-1.5 text-right">Qty Kirim Sekarang</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach($selectedOrder->items as $soItem)
+                                    @php $rem = max(0, (int) $soItem->qty_in_base_uom - (int) $soItem->qty_delivered_base_uom); @endphp
+                                    @if($rem > 0)
+                                    <tr>
+                                        <td class="py-2 font-semibold text-slate-800">{{ $soItem->product?->sku }} — {{ $soItem->product?->name }}</td>
+                                        <td class="py-2 text-center font-mono">{{ $rem }} {{ $soItem->product?->base_uom }}</td>
+                                        <td class="py-2 text-right">
+                                            <input type="number" name="item_quantities[{{ $soItem->id }}]" value="{{ old('item_quantities.' . $soItem->id, $rem) }}" min="0" max="{{ $rem }}"
+                                                   class="w-28 px-2 py-1 text-xs font-mono font-bold text-right border border-slate-300 rounded-lg">
+                                        </td>
+                                    </tr>
+                                    @endif
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 @endif
             </div>
 

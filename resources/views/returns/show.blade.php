@@ -18,6 +18,10 @@
                         ✓ Setujui Retur & Masukkan ke Buku Besar Stok
                     </button>
                 </form>
+                <button type="button" onclick="document.getElementById('rejectReturnBox').classList.toggle('hidden')"
+                        class="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white shadow-sm transition">
+                    ✕ Tolak Retur
+                </button>
             @endif
 
             <button onclick="window.print()" class="px-4 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 transition">
@@ -29,6 +33,21 @@
     @if(session('success'))
         <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
             {{ session('success') }}
+        </div>
+    @endif
+
+    @if($salesReturn->status === 'PENDING')
+        <form id="rejectReturnBox" action="{{ route('returns.reject', $salesReturn->id) }}" method="POST" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center gap-3" onsubmit="return confirm('Tolak pengajuan retur ini?');">
+            @csrf
+            <input type="text" name="reason" required minlength="5" placeholder="Alasan penolakan retur (min. 5 karakter)..."
+                   class="flex-1 px-3 py-2 text-xs rounded-xl border border-rose-300 bg-white">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Konfirmasi Tolak Retur</button>
+        </form>
+    @endif
+
+    @if($salesReturn->status === 'REJECTED' && !empty($salesReturn->rejection_reason))
+        <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+            <strong>Retur Ditolak (REJECTED):</strong> {{ $salesReturn->rejection_reason }}
         </div>
     @endif
 
