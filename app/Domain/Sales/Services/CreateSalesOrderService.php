@@ -70,9 +70,12 @@ class CreateSalesOrderService
             // 2. Pre-process items & calculate Pricing & Discounts
             // -----------------------------------------------------------------
             $calculatedItems = [];
+            $freeGoodItems = [];
             $subtotal = 0.0;
             $totalDiscountOnInvoice = 0.0;
             $totalDiscountOffInvoice = 0.0;
+            $taxAmount = 0.0;
+            $today = now()->toDateString();
 
             foreach ($dto->items as $itemDto) {
                 $product = Product::where('id', $itemDto->productId)
@@ -109,6 +112,11 @@ class CreateSalesOrderService
                 $subtotal += $pricing->grossAmount;
                 $totalDiscountOnInvoice += $pricing->itemDiscountTotal;
 
+                // Per-SKU Tax Computation (PPN / Non-PPN / PPN Dibebaskan)
+                $skuTaxRate = $product->effectiveTaxRate();
+                $skuTaxAmount = \App\Support\MoneyMath::roundIdr($pricing->netAmount * ($skuTaxRate / 100.0));
+                $taxAmount = \App\Support\MoneyMath::roundIdr($taxAmount + $skuTaxAmount);
+
                 // If Modern Trade, calculate off-invoice rebate accrual
                 if ($pricing->offInvoiceRebateRate > 0) {
                     $rebateAmount = $pricing->netAmount * ($pricing->offInvoiceRebateRate / 100);
@@ -121,25 +129,73 @@ class CreateSalesOrderService
                     'unit' => $unit,
                     'qty_in_base_uom' => $qtyInBaseUom,
                     'pricing' => $pricing,
+                    'tax_rate' => $skuTaxRate,
+                    'tax_amount' => $skuTaxAmount,
                 ];
+
+                // Evaluate active Free Goods / Bundle promotions for this SKU
+                $promos = \App\Domain\Product\Models\ProductPromotion::where('trigger_product_id', $product->id)
+                    ->where('is_active', true)
+                    ->where('min_qty', '<=', $itemDto->qtyOrdered)
+                    ->where(function ($q) use ($today) {
+                        $q->whereNull('valid_from')->orWhereDate('valid_from', '<=', $today);
+                    })
+                    ->where(function ($q) use ($today) {
+                        $q->whereNull('valid_to')->orWhereDate('valid_to', '>=', $today);
+                    })
+                    ->get();
+
+                foreach ($promos as $promo) {
+                    if ($promo->trigger_unit_id && (int) $promo->trigger_unit_id !== (int) $unit->id) {
+                        continue;
+                    }
+                    $multiplier = intdiv($itemDto->qtyOrdered, max(1, (int) $promo->min_qty));
+                    $bonusQty = $multiplier * max(1, (int) $promo->bonus_qty);
+                    if ($bonusQty <= 0) {
+                        continue;
+                    }
+                    $bonusProduct = Product::where('id', $promo->bonus_product_id)->where('is_active', true)->first();
+                    if (!$bonusProduct) {
+                        continue;
+                    }
+                    $bonusUnit = $promo->bonus_unit_id
+                        ? ProductUnit::where('id', $promo->bonus_unit_id)->where('product_id', $bonusProduct->id)->first()
+                        : ProductUnit::where('product_id', $bonusProduct->id)->where('is_base_unit', true)->first();
+                    if (!$bonusUnit) {
+                        continue;
+                    }
+                    $bonusBaseQty = $bonusQty * max(1, (int) $bonusUnit->conversion_factor);
+                    // Reserve bonus stock atomically
+                    $this->stockReservation->reserveStock(
+                        warehouseId: $dto->warehouseId,
+                        product: $bonusProduct,
+                        totalQtyBaseUom: $bonusBaseQty
+                    );
+                    $freeGoodItems[] = [
+                        'product' => $bonusProduct,
+                        'unit' => $bonusUnit,
+                        'qty_ordered' => $bonusQty,
+                        'qty_in_base_uom' => $bonusBaseQty,
+                        'promotion_id' => $promo->id,
+                    ];
+                }
             }
 
             // -----------------------------------------------------------------
-            // 4. Calculate Tax & Grand Total
+            // 4. Calculate Tax & Grand Total (Per-SKU tax sum)
             // -----------------------------------------------------------------
-            $taxableBase = max(0, $subtotal - $totalDiscountOnInvoice);
-            $taxAmount = round($taxableBase * self::TAX_RATE, 2);
-            $grandTotal = $taxableBase + $taxAmount;
+            $taxableBase = max(0, \App\Support\MoneyMath::roundIdr($subtotal - $totalDiscountOnInvoice));
+            $grandTotal = \App\Support\MoneyMath::roundIdr($taxableBase + $taxAmount);
 
             // -----------------------------------------------------------------
-            // 5. Credit Limit Validation (for Credit Payment Term)
+            // 5. Credit Limit Validation (including active Temporary Credit Override)
             // -----------------------------------------------------------------
             $paymentTermDays = $customer->term_of_payment;
             $paymentType = $customer->payment_type;
 
             if (strtoupper($paymentType) === 'CREDIT' || $paymentTermDays > 0) {
                 $projectedCreditUsed = (float)$customer->current_credit_used + $grandTotal;
-                $creditLimit = (float)$customer->credit_limit;
+                $creditLimit = $customer->effectiveCreditLimit();
 
                 if ($projectedCreditUsed > $creditLimit) {
                     throw new CreditLimitExceededException(
@@ -203,6 +259,31 @@ class CreateSalesOrderService
                     'discount_percent_2' => $itemDto->discountPercent2,
                     'discount_nominal' => $itemDto->discountNominal,
                     'net_amount' => $pricing->netAmount,
+                    'is_free_good' => false,
+                    'tax_rate' => $calc['tax_rate'],
+                    'tax_amount' => $calc['tax_amount'],
+                ]);
+            }
+
+            foreach ($freeGoodItems as $fg) {
+                SalesOrderItem::create([
+                    'sales_order_id' => $salesOrder->id,
+                    'product_id' => $fg['product']->id,
+                    'product_unit_id' => $fg['unit']->id,
+                    'conversion_factor' => $fg['unit']->conversion_factor,
+                    'qty_ordered' => $fg['qty_ordered'],
+                    'qty_in_base_uom' => $fg['qty_in_base_uom'],
+                    'qty_delivered_base_uom' => 0,
+                    'unit_price' => 0.00,
+                    'gross_amount' => 0.00,
+                    'discount_percent_1' => 0,
+                    'discount_percent_2' => 0,
+                    'discount_nominal' => 0,
+                    'net_amount' => 0.00,
+                    'is_free_good' => true,
+                    'promotion_id' => $fg['promotion_id'],
+                    'tax_rate' => 0.00,
+                    'tax_amount' => 0.00,
                 ]);
             }
 

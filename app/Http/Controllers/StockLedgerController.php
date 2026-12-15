@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Domain\Inventory\Models\StockLedgerEntry;
 use App\Domain\Inventory\Services\InventoryAnalyticsService;
+use App\Domain\Inventory\Services\StockQuarantineService;
 use App\Domain\Organization\Models\Warehouse;
+use App\Domain\Tenant\TenantContext;
 use App\Support\MasterOptions;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class StockLedgerController extends Controller
 {
     public function __construct(
-        protected InventoryAnalyticsService $analyticsService
+        protected InventoryAnalyticsService $analyticsService,
+        protected StockQuarantineService $quarantineService
     ) {}
 
     public function ledger(Request $request)
@@ -31,6 +35,14 @@ class StockLedgerController extends Controller
             $query->where('reference_type', $request->reference_type);
         }
 
+        if ($request->filled('date_from')) {
+            $query->whereDate('created_at', '>=', (string) $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('created_at', '<=', (string) $request->date_to);
+        }
+
         if ($request->filled('search')) {
             $search = '%' . strtolower($request->search) . '%';
             $query->where(function ($q) use ($search) {
@@ -41,8 +53,8 @@ class StockLedgerController extends Controller
 
         $entries = $query->paginate(20)->withQueryString();
         $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
-        $entryTypes = MasterOptions::LEDGER_ENTRY_TYPES;
-        $referenceTypes = MasterOptions::LEDGER_REFERENCE_TYPES;
+        $entryTypes = MasterOptions::options('ledger_entry_types');
+        $referenceTypes = MasterOptions::options('ledger_reference_types');
 
         return view('inventory.ledger.index', compact('entries', 'warehouses', 'entryTypes', 'referenceTypes'));
     }
@@ -56,9 +68,36 @@ class StockLedgerController extends Controller
 
         $alerts = $this->analyticsService->getNearExpiryStock($threshold, $warehouseId, $severity, $search);
         $valuation = $this->analyticsService->getInventoryValuationSummary($warehouseId);
-        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code', 'type']);
+        $badStockWarehouses = $warehouses->where('type', 'BAD_STOCK')->values();
 
-        return view('inventory.alerts.index', compact('alerts', 'valuation', 'warehouses', 'threshold', 'warehouseId', 'severity', 'search'));
+        return view('inventory.alerts.index', compact('alerts', 'valuation', 'warehouses', 'badStockWarehouses', 'threshold', 'warehouseId', 'severity', 'search'));
+    }
+
+    public function quarantineBatch(Request $request)
+    {
+        $tenantId = TenantContext::getTenantId();
+        $validated = $request->validate([
+            'stock_id' => $tenantId ? ['required', Rule::exists('stocks', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:stocks,id'],
+            'target_warehouse_id' => $tenantId ? ['required', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:warehouses,id'],
+            'qty' => 'nullable|integer|min:1',
+            'reason' => 'required|string|min:3|max:255',
+        ]);
+
+        try {
+            $result = $this->quarantineService->quarantineBatch(
+                stockId: (int) $validated['stock_id'],
+                targetBadStockWarehouseId: (int) $validated['target_warehouse_id'],
+                qtyToMove: !empty($validated['qty']) ? (int) $validated['qty'] : null,
+                reason: $validated['reason'],
+                userId: auth()->id() ?? 1
+            );
+
+            return redirect()->route('inventory.expiry-alerts')
+                ->with('success', "Karantina {$result['reference_number']}: {$result['qty_moved']} unit berhasil dipindahkan dari {$result['source_warehouse']} ke {$result['target_warehouse']} dan dicatat pada Buku Besar Stok.");
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', \App\Support\HumanError::translate($e, 'Pemindahan karantina belum berhasil'));
+        }
     }
 
     public function exportExpiryAlerts(Request $request)
@@ -132,6 +171,14 @@ class StockLedgerController extends Controller
 
         if ($request->filled('reference_type')) {
             $query->where('reference_type', $request->reference_type);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('created_at', '>=', (string) $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('created_at', '<=', (string) $request->date_to);
         }
 
         if ($request->filled('search')) {

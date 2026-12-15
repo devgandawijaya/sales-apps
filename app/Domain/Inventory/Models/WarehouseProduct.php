@@ -21,6 +21,8 @@ class WarehouseProduct extends Model
         'min_stock',
         'max_stock',
         'rack_location',
+        'zone_code',
+        'aisle_code',
         'is_active',
     ];
 

@@ -45,6 +45,25 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            <?php if(($priceList->approval_status ?? 'APPROVED') === 'DRAFT'): ?>
+                <form action="<?php echo e(route('price-lists.submit-approval', $priceList->id)); ?>" method="POST" class="inline">
+                    <?php echo csrf_field(); ?>
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition">Ajukan Approval</button>
+                </form>
+            <?php elseif(($priceList->approval_status ?? 'APPROVED') === 'PENDING_APPROVAL'): ?>
+                <form action="<?php echo e(route('price-lists.approve', $priceList->id)); ?>" method="POST" class="inline">
+                    <?php echo csrf_field(); ?>
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">✓ Setujui Harga</button>
+                </form>
+            <?php endif; ?>
+            <form action="<?php echo e(route('price-lists.clone', $priceList->id)); ?>" method="POST" class="inline" onsubmit="return confirm('Salin seluruh daftar harga & item ini ke periode baru?');">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="valid_from" value="<?php echo e(date('Y-m-d')); ?>">
+                <input type="hidden" name="require_approval" value="1">
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs transition">
+                    📋 Duplikat / Clone
+                </button>
+            </form>
             <button type="button" onclick="document.getElementById('modalImportPrices').classList.remove('hidden')"
                     class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition">
                 📥 Import Excel Harga
@@ -114,15 +133,21 @@
             </div>
 
             <div class="sm:col-span-1">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk. %</label>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk 1%</label>
                 <input type="number" step="0.01" min="0" max="100" name="discount_percent" value="0"
-                       class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                       class="w-full px-2 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
             </div>
 
-            <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk. Nominal (Rp)</label>
+            <div class="sm:col-span-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk 2%</label>
+                <input type="number" step="0.01" min="0" max="100" name="discount_percent_2" value="0"
+                       class="w-full px-2 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+
+            <div class="sm:col-span-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk Rp</label>
                 <input type="number" step="any" min="0" name="discount_nominal" value="0"
-                       class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                       class="w-full px-2 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
             </div>
 
             <div class="sm:col-span-1">

@@ -54,6 +54,8 @@ class StockOpnameController extends Controller
             'title' => 'required|string|max:150',
             'count_type' => 'required|in:CYCLE_COUNT,WALL_TO_WALL,SPOT_CHECK',
             'blind_count' => 'nullable|boolean',
+            'freeze_warehouse' => 'nullable|boolean',
+            'variance_tolerance_pct' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:500',
         ]);
 
@@ -75,7 +77,9 @@ class StockOpnameController extends Controller
                 userId: $userId,
                 countType: $validated['count_type'],
                 blindCount: (bool) ($validated['blind_count'] ?? false),
-                notes: $validated['notes'] ?? null
+                notes: $validated['notes'] ?? null,
+                freezeWarehouse: (bool) ($validated['freeze_warehouse'] ?? false),
+                varianceTolerancePct: isset($validated['variance_tolerance_pct']) ? (float) $validated['variance_tolerance_pct'] : 2.0
             );
 
             return redirect()->route('opname.show', $opname->id)
@@ -90,10 +94,27 @@ class StockOpnameController extends Controller
         $opname = StockOpname::with(['branch', 'warehouse', 'items.product', 'creator', 'approver'])
             ->findOrFail($id);
 
-        $opnameReasons = MasterOptions::OPNAME_REASONS;
-        $rejectionReasons = MasterOptions::OPNAME_REJECTION_REASONS;
+        $opnameReasons = MasterOptions::options('opname_reasons');
+        $rejectionReasons = MasterOptions::options('opname_rejection_reasons');
 
         return view('inventory.opname.show', compact('opname', 'opnameReasons', 'rejectionReasons'));
+    }
+
+    public function requestRecount(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'recount_notes' => 'required|string|min:5|max:500',
+        ]);
+
+        $userId = Auth::id() ?? 1;
+        try {
+            $opname = $this->opnameService->requestRecount($id, $userId, $validated['recount_notes']);
+
+            return redirect()->route('opname.show', $opname->id)
+                ->with('warning', "Instruksi Hitung Ulang (Recount) untuk #{$opname->opname_number} telah dikirim. Tim gudang wajib menghitung ulang sebelum persetujuan.");
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Permintaan hitung ulang belum berhasil'));
+        }
     }
 
     public function recordCount(Request $request, int $id)

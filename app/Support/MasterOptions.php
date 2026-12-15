@@ -148,8 +148,53 @@ class MasterOptions
         'Salah pilih gudang atau periode pemeriksaan' => 'Salah pilih gudang atau periode pemeriksaan',
     ];
 
+    public const WAREHOUSE_TYPES = [
+        'CENTRAL_DC' => 'Gudang Pusat / Central DC',
+        'BRANCH_MAIN' => 'Gudang Utama Cabang',
+        'CANVASS_VAN' => 'Gudang Mobil Kanvas',
+        'BAD_STOCK' => 'Gudang Karantina / Bad Stock',
+        'TRANSIT' => 'Gudang Transit',
+    ];
+
+    public const CHANNELS = [
+        'GT' => 'General Trade (GT)',
+        'MT' => 'Modern Trade (MT)',
+        'WHOLESALE' => 'Wholesale / Grosir Besar',
+        'RETAIL' => 'Retail / Eceran',
+        'ALL' => 'Semua Segmen / Channel',
+    ];
+
+    public const TAX_CATEGORIES = [
+        'PPN' => 'Kena PPN (11%)',
+        'NON_PPN' => 'Tidak Kena PPN (0%)',
+        'PPN_DIBEBASKAN' => 'PPN Dibebaskan (0%)',
+    ];
+
+    public const PAYMENT_METHODS = [
+        'CASH' => 'Tunai (Cash)',
+        'BANK_TRANSFER' => 'Transfer Bank',
+        'GIRO' => 'Bilyet Giro / Cek',
+        'VIRTUAL_ACCOUNT' => 'Virtual Account',
+    ];
+
+    public const DAYS_OF_WEEK = [
+        'MONDAY' => 'Senin',
+        'TUESDAY' => 'Selasa',
+        'WEDNESDAY' => 'Rabu',
+        'THURSDAY' => 'Kamis',
+        'FRIDAY' => 'Jumat',
+        'SATURDAY' => 'Sabtu',
+    ];
+
+    public const VISIT_FREQUENCIES = [
+        'WEEKLY' => 'Mingguan (Setiap Minggu)',
+        'BIWEEKLY' => 'Dua Mingguan (2 Minggu Sekali)',
+        'MONTHLY' => 'Bulanan (1 Bulan Sekali)',
+    ];
+
     public const LEDGER_ENTRY_TYPES = [
-        'IN' => 'Stok Masuk (IN)',
+        'IN' => 'Stok Masuk Pembelian / GRN (IN)',
+        'INITIAL_STOCK' => 'Saldo Awal Gudang (INITIAL_STOCK)',
         'OUT' => 'Stok Keluar Pengiriman (OUT)',
         'TRANSFER_OUT' => 'Transfer Keluar (TRANSFER_OUT)',
         'TRANSFER_IN' => 'Transfer Masuk (TRANSFER_IN)',
@@ -157,14 +202,41 @@ class MasterOptions
         'OPNAME_ADJUST_OUT' => 'Penyesuaian Opname (-) (OPNAME_ADJUST_OUT)',
         'RETURN_GOOD_STOCK' => 'Retur Barang Baik (RETURN_GOOD_STOCK)',
         'RETURN_BAD_STOCK' => 'Retur Barang Rusak/Expired (RETURN_BAD_STOCK)',
+        'QUARANTINE_OUT' => 'Karantina Keluar ke Bad Stock (QUARANTINE_OUT)',
+        'QUARANTINE_IN' => 'Karantina Masuk Bad Stock (QUARANTINE_IN)',
     ];
 
     public const LEDGER_REFERENCE_TYPES = [
+        'INBOUND_GRN' => 'Penerimaan Pembelian (Inbound GRN)',
         'DELIVERY_ORDER' => 'Surat Jalan (Delivery Order)',
         'STOCK_TRANSFER' => 'Transfer Antar-Gudang',
         'STOCK_OPNAME' => 'Pemeriksaan Stok Fisik',
         'SALES_RETURN' => 'Retur Penjualan',
+        'EXPIRY_QUARANTINE' => 'Karantina Kadaluwarsa',
         'INITIAL_STOCK' => 'Saldo Awal / Penerimaan',
+    ];
+
+    public const GIRO_REJECTION_REASONS = [
+        'Saldo rekening penarik tidak mencukupi (Dana Kosong)' => 'Saldo rekening penarik tidak mencukupi (Dana Kosong)',
+        'Tanda tangan tidak sesuai spesimen bank' => 'Tanda tangan tidak sesuai spesimen bank',
+        'Rekening penarik telah ditutup atau diblokir' => 'Rekening penarik telah ditutup atau diblokir',
+        'Warkat giro kedaluwarsa atau rusak/tercoret' => 'Warkat giro kedaluwarsa atau rusak/tercoret',
+        'Permintaan pembatalan/stop payment dari penarik' => 'Permintaan pembatalan/stop payment dari penarik',
+    ];
+
+    public const TRANSFER_RECONCILIATION_REASONS = [
+        'Kerusakan kemasan selama perjalanan (klaim ekspedisi)' => 'Kerusakan kemasan selama perjalanan (klaim ekspedisi)',
+        'Selisih hitung muat di gudang asal — perlu kirim susulan' => 'Selisih hitung muat di gudang asal — perlu kirim susulan',
+        'Kehilangan parsial saat bongkar muat — ditutup berita acara' => 'Kehilangan parsial saat bongkar muat — ditutup berita acara',
+        'Barang rusak dipisahkan untuk pemusnahan / klaim asuransi' => 'Barang rusak dipisahkan untuk pemusnahan / klaim asuransi',
+    ];
+
+    public const VISIT_NO_ORDER_REASONS = [
+        'TOKO_TUTUP' => 'Toko Tutup Sementara / Libur',
+        'OWNER_TIDAK_ADA' => 'Pemilik / PIC Pembelian Tidak di Tempat',
+        'STOK_LENGKAP' => 'Stok Barang Toko Masih Mencukupi',
+        'TUNGGAKAN_FAKTUR' => 'Fokus Penagihan / Masih Ada Tunggakan',
+        'HARGA_KOMPETITOR' => 'Kendala Harga / Promo Kompetitor',
     ];
 
     public const AUDIT_ENTITY_TYPES = [
@@ -223,24 +295,32 @@ class MasterOptions
     ];
 
     /**
-     * Flatten all valid sub-channel codes.
+     * Fetch centralized, cached options from SystemOptionService (merged with defaults & tenant overrides).
      */
-    public static function allSubChannelCodes(): array
+    public static function options(string $groupKey): array
     {
-        return array_merge(
-            array_keys(self::SUB_CHANNELS['GT']),
-            array_keys(self::SUB_CHANNELS['MT'])
-        );
+        return \App\Domain\System\Services\SystemOptionService::getOptions($groupKey);
     }
 
     /**
-     * Flatten all valid UOM codes (base + packaging).
+     * Flatten all valid sub-channel codes (including tenant-managed options).
+     */
+    public static function allSubChannelCodes(): array
+    {
+        return array_values(array_unique(array_merge(
+            array_keys(self::options('sub_channels_gt')),
+            array_keys(self::options('sub_channels_mt'))
+        )));
+    }
+
+    /**
+     * Flatten all valid UOM codes (base + packaging, including tenant-managed options).
      */
     public static function allUomCodes(): array
     {
         return array_values(array_unique(array_merge(
-            array_keys(self::BASE_UOMS),
-            array_keys(self::PACKAGE_UOMS)
+            array_keys(self::options('base_uoms')),
+            array_keys(self::options('package_uoms'))
         )));
     }
 

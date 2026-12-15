@@ -24,6 +24,9 @@ class Product extends Model
         'image_path',
         'base_uom',
         'cost_price',
+        'is_taxable',
+        'tax_category',
+        'tax_rate',
         'weight_gram',
         'volume_cbm',
         'is_active',
@@ -31,6 +34,8 @@ class Product extends Model
 
     protected $casts = [
         'cost_price' => 'decimal:2',
+        'is_taxable' => 'boolean',
+        'tax_rate' => 'decimal:2',
         'weight_gram' => 'decimal:2',
         'volume_cbm' => 'decimal:4',
         'is_active' => 'boolean',
@@ -69,6 +74,23 @@ class Product extends Model
     public function warehouseMappings(): HasMany
     {
         return $this->hasMany(WarehouseProduct::class, 'product_id');
+    }
+
+    public function promotions(): HasMany
+    {
+        return $this->hasMany(ProductPromotion::class, 'trigger_product_id');
+    }
+
+    /**
+     * Effective tax rate percentage (e.g., 11.0 for PPN, 0.0 for NON_PPN / PPN_DIBEBASKAN).
+     */
+    public function effectiveTaxRate(): float
+    {
+        if ($this->is_taxable === false || in_array(strtoupper((string) $this->tax_category), ['NON_PPN', 'PPN_DIBEBASKAN'], true)) {
+            return 0.0;
+        }
+
+        return $this->tax_rate !== null ? (float) $this->tax_rate : 11.0;
     }
 
     public function getThumbnailUrlAttribute(): ?string

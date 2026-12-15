@@ -77,5 +77,57 @@ class Invoice extends Model
     {
         return $this->hasMany(SalesReturn::class, 'invoice_id');
     }
+
+    /**
+     * Determine whether this invoice is past due with an open balance.
+     */
+    public function isOverdue(): bool
+    {
+        if (in_array($this->status, ['PAID', 'VOID'], true)) {
+            return false;
+        }
+        if ((float) $this->balance_due <= 0.0) {
+            return false;
+        }
+        if (!$this->due_date) {
+            return false;
+        }
+        return $this->due_date->copy()->startOfDay()->lt(now()->startOfDay());
+    }
+
+    /**
+     * Canonical persisted status for an open/settled invoice given paid_amount, balance_due, and due_date.
+     */
+    public function resolveCanonicalStatus(): string
+    {
+        if ($this->status === 'VOID') {
+            return 'VOID';
+        }
+        if ((float) $this->balance_due <= 0.0) {
+            return 'PAID';
+        }
+        if ((float) $this->paid_amount > 0.0) {
+            return 'PARTIAL';
+        }
+        return $this->isOverdue() ? 'OVERDUE' : 'UNPAID';
+    }
+
+    /**
+     * Effective display/reporting status distinguishing PARTIAL vs PARTIAL_OVERDUE consistently across UI, print & CSV.
+     */
+    public function getEffectiveStatusAttribute(): string
+    {
+        if ($this->status === 'VOID') {
+            return 'VOID';
+        }
+        if ($this->status === 'PAID' || (float) $this->balance_due <= 0.0) {
+            return 'PAID';
+        }
+        $overdue = $this->isOverdue();
+        if ((float) $this->paid_amount > 0.0) {
+            return $overdue ? 'PARTIAL_OVERDUE' : 'PARTIAL';
+        }
+        return $overdue ? 'OVERDUE' : 'UNPAID';
+    }
 }
 

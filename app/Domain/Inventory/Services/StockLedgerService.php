@@ -54,6 +54,23 @@ class StockLedgerService
         ) {
             $tenantId = TenantContext::getTenantId();
 
+            // Enforce Wall-to-Wall Stock Opname freeze lock on warehouse (blocks non-opname mutations)
+            $warehouse = \App\Domain\Organization\Models\Warehouse::withoutGlobalScopes()->find($warehouseId);
+            if ($warehouse && $warehouse->is_frozen && $referenceType !== 'STOCK_OPNAME') {
+                throw new InvalidArgumentException(
+                    "Gudang {$warehouse->name} sedang dibekukan sementara (Wall-to-Wall Stock Opname berlangsung). Transaksi mutasi stok ditangguhkan hingga opname selesai."
+                );
+            }
+
+            // Enforce explicit per-user warehouse access restriction if configured
+            $actor = $userId ? User::withoutGlobalScopes()->find($userId) : auth()->user();
+            if ($actor && !$actor->canAccessWarehouse($warehouseId)) {
+                $whLabel = $warehouse ? $warehouse->name : "Gudang #{$warehouseId}";
+                throw new InvalidArgumentException(
+                    "Anda tidak memiliki hak akses transaksi untuk {$whLabel}."
+                );
+            }
+
             // Lock physical stock row
             $stock = Stock::where('warehouse_id', $warehouseId)
                 ->where('product_id', $productId)

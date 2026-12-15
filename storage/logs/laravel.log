@@ -1238,3 +1238,11 @@
 #60 {main}
 "} 
 [2026-12-15 16:45:07] local.ERROR: Unhandled Exception: Too few arguments to function App\Models\User::hasPermission(), 1 passed in /var/www/html/storage/framework/views/8223473ab4056a17e3ece98986f55f86.php on line 236 and exactly 2 expected (View: /var/www/html/resources/views/finance/index.blade.php) {"exception":"Illuminate\\View\\ViewException","file":"/var/www/html/app/Models/User.php","line":91,"url":"http://localhost:8080/finance"} 
+[2026-12-15 17:42:48] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-VJLZM tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring."} 
+[2026-12-15 17:42:49] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-22SZY tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 
+[2026-12-15 17:45:08] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-5FALC tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring."} 
+[2026-12-15 17:45:09] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-ZKFRO tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 
+[2026-12-15 18:03:44] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-5TQNP tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring."} 
+[2026-12-15 18:03:45] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-FFHKV tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 
+[2026-12-15 18:06:07] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-THH9R tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring."} 
+[2026-12-15 18:06:07] testing.ERROR: FinanceController::voidInvoice failed {"invoice_id":1,"user_id":1,"error":"Faktur INV-EDGE-RY17R tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran."} 

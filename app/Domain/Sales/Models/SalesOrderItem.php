@@ -25,6 +25,10 @@ class SalesOrderItem extends Model
         'discount_percent_2',
         'discount_nominal',
         'net_amount',
+        'is_free_good',
+        'promotion_id',
+        'tax_rate',
+        'tax_amount',
     ];
 
     protected $casts = [
@@ -38,6 +42,9 @@ class SalesOrderItem extends Model
         'discount_percent_2' => 'decimal:2',
         'discount_nominal' => 'decimal:2',
         'net_amount' => 'decimal:2',
+        'is_free_good' => 'boolean',
+        'tax_rate' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
     ];
 
     public function salesOrder(): BelongsTo

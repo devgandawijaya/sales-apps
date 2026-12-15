@@ -70,12 +70,14 @@
 
             <div class="text-left sm:text-right space-y-1">
                 <div>
+                    @php $effInv = $invoice->effective_status; @endphp
                     <span class="inline-flex px-3 py-1 rounded-full text-xs font-bold
-                        {{ $invoice->status === 'PAID' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : '' }}
-                        {{ $invoice->status === 'VOID' ? 'bg-slate-200 text-slate-700 border border-slate-300' : '' }}
-                        {{ $invoice->status === 'PARTIAL' ? 'bg-blue-100 text-blue-800 border border-blue-300' : '' }}
-                        {{ in_array($invoice->status, ['UNPAID', 'OVERDUE']) ? 'bg-amber-100 text-amber-800 border border-amber-300' : '' }}">
-                        Status: {{ $invoice->status }}
+                        {{ $effInv === 'PAID' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : '' }}
+                        {{ $effInv === 'VOID' ? 'bg-slate-200 text-slate-700 border border-slate-300' : '' }}
+                        {{ $effInv === 'PARTIAL' ? 'bg-blue-100 text-blue-800 border border-blue-300' : '' }}
+                        {{ in_array($effInv, ['OVERDUE', 'PARTIAL_OVERDUE']) ? 'bg-rose-100 text-rose-800 border border-rose-300' : '' }}
+                        {{ $effInv === 'UNPAID' ? 'bg-amber-100 text-amber-800 border border-amber-300' : '' }}">
+                        Status: {{ $effInv === 'PARTIAL_OVERDUE' ? 'SEBAGIAN (JATUH TEMPO)' : $effInv }}
                     </span>
                 </div>
                 <div class="text-[11px] font-mono text-slate-500">

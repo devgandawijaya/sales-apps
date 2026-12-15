@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Customer\Models\ModernTradeAgreement;
+use App\Domain\Customer\Services\CreditLimitService;
 use App\Domain\Organization\Models\Branch;
 use App\Domain\Pricing\Models\PriceList;
 use App\Domain\Tenant\TenantContext;
@@ -15,6 +16,9 @@ use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
+    public function __construct(
+        protected CreditLimitService $creditLimitService
+    ) {}
     public function index(Request $request)
     {
         $query = Customer::with('branch');
@@ -163,6 +167,9 @@ class CustomerController extends Controller
             'branch',
             'priceList',
             'modernTradeAgreement',
+            'creditLogs.requester',
+            'creditLogs.approver',
+            'creditNotes.appliedInvoice',
             'salesOrders' => fn($q) => $q->latest()->take(10),
             'invoices' => fn($q) => $q->latest()->take(10),
             'payments' => fn($q) => $q->latest()->take(10),
@@ -226,7 +233,10 @@ class CustomerController extends Controller
             $validated['term_of_payment'] = 0;
         }
 
-        DB::transaction(function () use ($customer, $validated) {
+        $previousLimit = (float) $customer->credit_limit;
+        $newLimit = (float) $validated['credit_limit'];
+
+        DB::transaction(function () use ($customer, $validated, $previousLimit, $newLimit, $request) {
             $customer->update([
                 'branch_id' => $validated['branch_id'],
                 'name' => $validated['name'],
@@ -245,6 +255,16 @@ class CustomerController extends Controller
                 'price_list_id' => array_key_exists('price_list_id', $validated) ? $validated['price_list_id'] : $customer->price_list_id,
                 'is_active' => $validated['is_active'],
             ]);
+
+            if (abs($previousLimit - $newLimit) >= 0.01) {
+                $this->creditLimitService->recordLimitChange(
+                    customer: $customer,
+                    previousLimit: $previousLimit,
+                    newLimit: $newLimit,
+                    reason: (string) ($request->input('credit_limit_reason') ?: 'Perubahan plafon kredit melalui profil pelanggan'),
+                    actorId: auth()->id() ?? 1
+                );
+            }
 
             if ($validated['channel'] === 'MT') {
                 $existingMta = $customer->modernTradeAgreement;
@@ -267,6 +287,51 @@ class CustomerController extends Controller
         });
 
         return redirect()->route('customers.index')->with('success', "Data pelanggan {$customer->name} ({$customer->code}) berhasil disimpan.");
+    }
+
+    public function requestCreditOverride(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'override_amount' => 'required|numeric|min:1',
+            'override_expires_at' => 'required|date|after_or_equal:today',
+            'reason' => 'required|string|min:5|max:300',
+        ]);
+
+        try {
+            $log = $this->creditLimitService->requestTemporaryOverride(
+                customerId: $id,
+                overrideAmount: (float) $validated['override_amount'],
+                expiresAt: $validated['override_expires_at'],
+                reason: $validated['reason'],
+                userId: auth()->id() ?? 1
+            );
+
+            return redirect()->route('customers.show', $id)
+                ->with('success', 'Pengajuan kenaikan plafon kredit sementara sebesar Rp ' . number_format($log->override_amount, 0, ',', '.') . ' menunggu persetujuan.');
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', \App\Support\HumanError::translate($e, 'Pengajuan override kredit belum berhasil'));
+        }
+    }
+
+    public function approveCreditOverride(int $logId)
+    {
+        try {
+            $log = $this->creditLimitService->approveTemporaryOverride($logId, auth()->id() ?? 1);
+            return back()->with('success', "Override plafon sementara Rp " . number_format($log->override_amount, 0, ',', '.') . " untuk {$log->customer?->name} disetujui.");
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Persetujuan override kredit belum berhasil'));
+        }
+    }
+
+    public function rejectCreditOverride(Request $request, int $logId)
+    {
+        $validated = $request->validate(['reason' => 'required|string|min:3|max:255']);
+        try {
+            $this->creditLimitService->rejectTemporaryOverride($logId, auth()->id() ?? 1, $validated['reason']);
+            return back()->with('warning', 'Pengajuan override plafon sementara ditolak.');
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Penolakan override kredit belum berhasil'));
+        }
     }
 
     public function destroy($id)

@@ -117,4 +117,34 @@ class User extends Authenticatable
     {
         return strtoupper((string)$this->role_title) === 'COMPANY_OWNER' || $this->roles->contains('slug', 'company-owner');
     }
+
+    /**
+     * Check whether this user is permitted to transact in the specified warehouse.
+     * SuperAdmin / Company Owner always pass. If explicit warehouse_user_access rows exist for this user,
+     * only assigned warehouses with can_transact = true are permitted.
+     */
+    public function canAccessWarehouse(int $warehouseId): bool
+    {
+        if ($this->isSuperAdmin() || $this->isCompanyOwner()) {
+            return true;
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('warehouse_user_access')) {
+            return true;
+        }
+
+        $hasExplicitAssignments = \Illuminate\Support\Facades\DB::table('warehouse_user_access')
+            ->where('user_id', $this->id)
+            ->exists();
+
+        if (!$hasExplicitAssignments) {
+            return true;
+        }
+
+        return \Illuminate\Support\Facades\DB::table('warehouse_user_access')
+            ->where('user_id', $this->id)
+            ->where('warehouse_id', $warehouseId)
+            ->where('can_transact', true)
+            ->exists();
+    }
 }

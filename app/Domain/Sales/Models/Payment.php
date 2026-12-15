@@ -28,6 +28,9 @@ class Payment extends Model
         'reference_no_giro',
         'giro_due_date',
         'giro_status',
+        'giro_rejected_reason',
+        'giro_rejected_at',
+        'giro_rejected_by',
         'proof_document_path',
         'notes',
         'created_by',
@@ -36,6 +39,7 @@ class Payment extends Model
     protected $casts = [
         'payment_date' => 'date',
         'giro_due_date' => 'date',
+        'giro_rejected_at' => 'datetime',
         'amount' => 'decimal:2',
     ];
 
@@ -52,6 +56,11 @@ class Payment extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'giro_rejected_by');
     }
 
     public function allocations(): HasMany

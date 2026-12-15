@@ -77,6 +77,7 @@ class InventoryAnalyticsService
                 'stock_id' => $stock->id,
                 'warehouse_id' => $stock->warehouse_id,
                 'warehouse_name' => $stock->warehouse->name ?? "Gudang #{$stock->warehouse_id}",
+                'warehouse_type' => $stock->warehouse->type ?? 'BRANCH_MAIN',
                 'product_id' => $stock->product_id,
                 'product_name' => $stock->product->name ?? "Produk #{$stock->product_id}",
                 'product_sku' => $stock->product->sku ?? '-',

@@ -21,13 +21,23 @@ class PriceList extends Model
         'valid_from',
         'valid_to',
         'is_active',
+        'approval_status',
+        'approved_by',
+        'approved_at',
+        'rejection_reason',
     ];
 
     protected $casts = [
         'valid_from' => 'date',
         'valid_to' => 'date',
         'is_active' => 'boolean',
+        'approved_at' => 'datetime',
     ];
+
+    public function approver(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'approved_by');
+    }
 
     public function items(): HasMany
     {

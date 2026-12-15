@@ -12,6 +12,8 @@
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">POSTED & ADJUSTED</span>
                 @elseif($opname->status === 'SUBMITTED')
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800">SUBMITTED (MENUNGGU APPROVAL)</span>
+                @elseif($opname->status === 'RECOUNT_REQUIRED')
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800 animate-pulse">WAJIB HITUNG ULANG (RECOUNT)</span>
                 @elseif($opname->status === 'IN_PROGRESS')
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 animate-pulse">COUNTING FISIK</span>
                 @elseif($opname->status === 'REJECTED')
@@ -68,20 +70,28 @@
 
     <!-- Manager Approval Panel (if SUBMITTED) -->
     @if($opname->isPostable() && $opname->status !== 'POSTED')
-        <div class="bg-purple-50 border border-purple-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div>
-                <h3 class="text-sm font-bold text-purple-900">Otorisasi & Penyesuaian Nilai Persediaan</h3>
-                <p class="text-xs text-purple-700 mt-1">Menyetujui sesi ini akan memposting entri penyesuaian (adjustment) ke dalam Buku Besar Stok (Immutable Ledger) secara otomatis.</p>
-            </div>
-            <div class="flex items-center gap-3">
+        <div class="bg-purple-50 border border-purple-200 rounded-2xl p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-sm font-bold text-purple-900">Otorisasi & Penyesuaian Nilai Persediaan</h3>
+                    <p class="text-xs text-purple-700 mt-1">Menyetujui sesi ini akan memposting entri penyesuaian (adjustment) ke dalam Buku Besar Stok (Immutable Ledger) secara otomatis.</p>
+                </div>
                 <form action="{{ route('opname.post', $opname->id) }}" method="POST">
                     @csrf
                     <button type="submit" onclick="return confirm('Apakah Anda yakin ingin memposting penyesuaian stok ini ke Buku Besar?')" class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 transition">
                         ✓ Setujui & Posting ke Ledger
                     </button>
                 </form>
-
-                <form action="{{ route('opname.reject', $opname->id) }}" method="POST" class="flex flex-wrap gap-2 items-center">
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-3 border-t border-purple-200/70">
+                <form action="{{ route('opname.recount', $opname->id) }}" method="POST" class="flex flex-wrap gap-2 items-center">
+                    @csrf
+                    <input type="text" name="recount_notes" placeholder="Instruksi Hitung Ulang / Recount (min. 5 karakter)..." required minlength="5" class="flex-1 text-xs px-3 py-1.5 border border-orange-300 rounded-lg bg-white">
+                    <button type="submit" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-bold transition">
+                        ↻ Minta Hitung Ulang (Recount)
+                    </button>
+                </form>
+                <form action="{{ route('opname.reject', $opname->id) }}" method="POST" class="flex flex-wrap gap-2 items-center justify-end">
                     @csrf
                     <select onchange="if(this.value) this.form.querySelector('input[name=reason]').value = this.value" class="text-xs px-2.5 py-1.5 border border-purple-300 rounded-lg bg-white">
                         <option value="">-- Alasan Standar --</option>
@@ -89,7 +99,7 @@
                             <option value="{{ $rVal }}">{{ $rLabel }}</option>
                         @endforeach
                     </select>
-                    <input type="text" name="reason" placeholder="Alasan penolakan (min. 5 karakter)..." required minlength="5" class="text-xs px-3 py-1.5 border border-purple-300 rounded-lg w-48">
+                    <input type="text" name="reason" placeholder="Alasan penolakan..." required minlength="5" class="text-xs px-3 py-1.5 border border-purple-300 rounded-lg w-44 bg-white">
                     <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition">
                         ✕ Tolak
                     </button>

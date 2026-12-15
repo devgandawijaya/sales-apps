@@ -85,6 +85,13 @@
         <?php if($transfer->notes): ?>
             <div class="text-xs"><b>Catatan Pengirim:</b> <?php echo e($transfer->notes); ?></div>
         <?php endif; ?>
+        <?php if($transfer->reconciliation_notes): ?>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs">
+                <b>Berita Acara Rekonsiliasi Selisih (<?php echo e($transfer->reconciliation_action); ?>):</b> <?php echo e($transfer->reconciliation_notes); ?>
+
+                (<?php echo e($transfer->reconciled_at?->format('d/m/Y H:i')); ?>)
+            </div>
+        <?php endif; ?>
 
         <!-- Log Otorisasi & Tanda Tangan -->
         <div class="grid grid-cols-3 gap-6 pt-8 text-center">

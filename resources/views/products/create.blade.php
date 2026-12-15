@@ -37,15 +37,21 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kode SKU Produk <span class="text-rose-500">*</span></label>
-                    <input type="text" name="sku" value="{{ old('sku') }}" required placeholder="Contoh: PRD-KOPI-AREN-250"
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">Kode SKU Produk <span class="text-slate-400 font-normal">(Auto jika kosong)</span></label>
+                        <button type="button" onclick="autoGenProductCode('sku', 'skuInput')" class="text-[11px] font-bold text-blue-600 hover:underline">↻ Auto-Generate</button>
+                    </div>
+                    <input type="text" id="skuInput" name="sku" value="{{ old('sku') }}" placeholder="Kosongkan untuk auto-generate SKU"
                            class="w-full px-3.5 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                     @error('sku') <span class="text-[11px] text-rose-500">{{ $message }}</span> @enderror
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Barcode Utama (EAN/UPC)</label>
-                    <input type="text" name="barcode" value="{{ old('barcode') }}" placeholder="Contoh: 8991234567890"
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">Barcode Utama (EAN-13 Auto)</label>
+                        <button type="button" onclick="autoGenProductCode('barcode', 'barcodeInput')" class="text-[11px] font-bold text-indigo-600 hover:underline">↻ Generate EAN-13</button>
+                    </div>
+                    <input type="text" id="barcodeInput" name="barcode" value="{{ old('barcode') }}" placeholder="Otomatis EAN-13 jika kosong"
                            class="w-full px-3.5 py-2 text-xs font-mono rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                     @error('barcode') <span class="text-[11px] text-rose-500">{{ $message }}</span> @enderror
                 </div>
@@ -107,6 +113,22 @@
                     </select>
                     <span class="text-[10px] text-slate-400">Satuan terkecil standar untuk pencatatan stok (dropdown terkunci agar seragam).</span>
                     @error('base_uom') <span class="text-[11px] text-rose-500">{{ $message }}</span> @enderror
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori Pajak SKU (PPN)</label>
+                    <select name="tax_category" id="taxCategorySelect" onchange="document.getElementById('taxRateInput').value = this.value === 'PPN' ? 11 : 0"
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
+                        @foreach($taxCategories ?? \App\Support\MasterOptions::TAX_CATEGORIES as $tcCode => $tcLabel)
+                            <option value="{{ $tcCode }}" {{ old('tax_category', 'PPN') === $tcCode ? 'selected' : '' }}>{{ $tcLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tarif Pajak (%)</label>
+                    <input type="number" id="taxRateInput" step="0.01" min="0" max="100" name="tax_rate" value="{{ old('tax_rate', 11) }}"
+                           class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
 
                 <div>
@@ -256,5 +278,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     updateBaseUomLabels();
 });
+
+async function autoGenProductCode(type, targetInputId) {
+    const catId = document.querySelector('select[name="category_id"]')?.value || '';
+    const res = await fetch(`{{ route('api.generate-code') }}?type=${type}&category_id=${catId}`);
+    const data = await res.json();
+    if (data.code) {
+        document.getElementById(targetInputId).value = data.code;
+    }
+}
 </script>
 @endsection

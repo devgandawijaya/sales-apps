@@ -44,8 +44,11 @@ unset($__errorArgs, $__bag); ?>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kode SKU Produk <span class="text-rose-500">*</span></label>
-                    <input type="text" name="sku" value="<?php echo e(old('sku')); ?>" required placeholder="Contoh: PRD-KOPI-AREN-250"
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">Kode SKU Produk <span class="text-slate-400 font-normal">(Auto jika kosong)</span></label>
+                        <button type="button" onclick="autoGenProductCode('sku', 'skuInput')" class="text-[11px] font-bold text-blue-600 hover:underline">↻ Auto-Generate</button>
+                    </div>
+                    <input type="text" id="skuInput" name="sku" value="<?php echo e(old('sku')); ?>" placeholder="Kosongkan untuk auto-generate SKU"
                            class="w-full px-3.5 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                     <?php $__errorArgs = ['sku'];
 $__bag = $errors->getBag($__errorArgs[1] ?? 'default');
@@ -58,8 +61,11 @@ unset($__errorArgs, $__bag); ?>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Barcode Utama (EAN/UPC)</label>
-                    <input type="text" name="barcode" value="<?php echo e(old('barcode')); ?>" placeholder="Contoh: 8991234567890"
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">Barcode Utama (EAN-13 Auto)</label>
+                        <button type="button" onclick="autoGenProductCode('barcode', 'barcodeInput')" class="text-[11px] font-bold text-indigo-600 hover:underline">↻ Generate EAN-13</button>
+                    </div>
+                    <input type="text" id="barcodeInput" name="barcode" value="<?php echo e(old('barcode')); ?>" placeholder="Otomatis EAN-13 jika kosong"
                            class="w-full px-3.5 py-2 text-xs font-mono rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                     <?php $__errorArgs = ['barcode'];
 $__bag = $errors->getBag($__errorArgs[1] ?? 'default');
@@ -157,6 +163,22 @@ $message = $__bag->first($__errorArgs[0]); ?> <span class="text-[11px] text-rose
 if (isset($__messageOriginal)) { $message = $__messageOriginal; }
 endif;
 unset($__errorArgs, $__bag); ?>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori Pajak SKU (PPN)</label>
+                    <select name="tax_category" id="taxCategorySelect" onchange="document.getElementById('taxRateInput').value = this.value === 'PPN' ? 11 : 0"
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
+                        <?php $__currentLoopData = $taxCategories ?? \App\Support\MasterOptions::TAX_CATEGORIES; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $tcCode => $tcLabel): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                            <option value="<?php echo e($tcCode); ?>" <?php echo e(old('tax_category', 'PPN') === $tcCode ? 'selected' : ''); ?>><?php echo e($tcLabel); ?></option>
+                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tarif Pajak (%)</label>
+                    <input type="number" id="taxRateInput" step="0.01" min="0" max="100" name="tax_rate" value="<?php echo e(old('tax_rate', 11)); ?>"
+                           class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
 
                 <div>
@@ -306,6 +328,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     updateBaseUomLabels();
 });
+
+async function autoGenProductCode(type, targetInputId) {
+    const catId = document.querySelector('select[name="category_id"]')?.value || '';
+    const res = await fetch(`<?php echo e(route('api.generate-code')); ?>?type=${type}&category_id=${catId}`);
+    const data = await res.json();
+    if (data.code) {
+        document.getElementById(targetInputId).value = data.code;
+    }
+}
 </script>
 <?php $__env->stopSection(); ?>
 

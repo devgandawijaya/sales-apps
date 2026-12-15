@@ -14,12 +14,38 @@
             <a href="<?php echo e(route('customers.index')); ?>" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
                 🏪 Master Data Toko (Pelanggan) &rarr;
             </a>
+            <button type="button" onclick="document.getElementById('modalRecordVisit').classList.remove('hidden')"
+                    class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                📍 Catat Kunjungan / Tanpa Order
+            </button>
             <button type="button" onclick="document.getElementById('modalCreateRoute').classList.remove('hidden')"
                     class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition">
                 + Buat Jadwal Rute Baru
             </button>
         </div>
     </div>
+
+    <!-- KPI Ringkasan Kunjungan (Target vs Aktual, Strike Rate & Effective Call) -->
+    <?php if(isset($kpiSummary)): ?>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <span class="text-[11px] font-bold uppercase text-slate-400">Target Kunjungan Rute</span>
+            <div class="text-xl font-extrabold text-slate-900 mt-1"><?php echo e($kpiSummary['target_visits']); ?> Toko</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <span class="text-[11px] font-bold uppercase text-slate-400">Aktual Kunjungan (Bulan Ini)</span>
+            <div class="text-xl font-extrabold text-blue-600 mt-1"><?php echo e($kpiSummary['actual_visits']); ?> Kunjungan</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <span class="text-[11px] font-bold uppercase text-slate-400">Strike Rate</span>
+            <div class="text-xl font-extrabold text-emerald-600 mt-1"><?php echo e(number_format($kpiSummary['strike_rate_pct'], 1)); ?>%</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+            <span class="text-[11px] font-bold uppercase text-slate-400">Effective Call (EC)</span>
+            <div class="text-xl font-extrabold text-indigo-600 mt-1"><?php echo e(number_format($kpiSummary['effective_call_pct'], 1)); ?>% <span class="text-xs font-semibold text-slate-400">(<?php echo e($kpiSummary['effective_calls']); ?> order)</span></div>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- Auto-Filter Bar -->
     <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
@@ -85,6 +111,12 @@
                 <div class="p-4 flex-1 space-y-3">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Daftar Toko Kunjungan (<?php echo e($stores->count()); ?> Toko)</span>
+                        <?php if($stores->count() >= 2): ?>
+                            <form action="<?php echo e(route('routes.optimize-sequence', $r->id)); ?>" method="POST">
+                                <?php echo csrf_field(); ?>
+                                <button type="submit" class="text-[11px] font-bold text-indigo-600 hover:underline">🧭 Urutkan GPS Terdekat</button>
+                            </form>
+                        <?php endif; ?>
                     </div>
 
                     <?php if($stores->isNotEmpty()): ?>
@@ -269,6 +301,63 @@
             <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button type="button" onclick="document.getElementById('modalCreateRoute').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700">Batal</button>
                 <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md">Simpan Rute</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Catat Kunjungan / Tanpa Order + Geofence -->
+<div id="modalRecordVisit" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-base font-extrabold text-slate-900">Catat Kunjungan Toko & Validasi Geofence</h3>
+            <button type="button" onclick="document.getElementById('modalRecordVisit').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">✕</button>
+        </div>
+        <form action="<?php echo e(route('routes.visits.store')); ?>" method="POST" class="space-y-3.5 text-xs">
+            <?php echo csrf_field(); ?>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Toko / Pelanggan *</label>
+                    <select name="customer_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                        <option value="">-- Pilih Toko --</option>
+                        <?php $__currentLoopData = $customers; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $c): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                            <option value="<?php echo e($c->id); ?>"><?php echo e($c->code); ?> - <?php echo e($c->name); ?> (<?php echo e($c->city); ?>)</option>
+                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Hasil Kunjungan *</label>
+                    <select name="status" id="visitStatusSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        <option value="VISITED">Dikunjungi (Visited / Order)</option>
+                        <option value="NOT_VISITED">Tanpa Order (Not Visited / Gagal)</option>
+                        <option value="SKIP">Dilewati (Skip)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Alasan Tanpa Order</label>
+                    <select name="reason_code" id="visitReasonSelect" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                        <option value="">-- Pilih Bila Tanpa Order --</option>
+                        <?php $__currentLoopData = $noOrderReasons ?? \App\Support\MasterOptions::VISIT_NO_ORDER_REASONS; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $rCode => $rLabel): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                            <option value="<?php echo e($rCode); ?>"><?php echo e($rLabel); ?></option>
+                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Latitude GPS (Opsional)</label>
+                    <input type="number" step="0.0000001" name="latitude_in" placeholder="-6.2088000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Longitude GPS (Opsional)</label>
+                    <input type="number" step="0.0000001" name="longitude_in" placeholder="106.8456000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Catatan Kunjungan</label>
+                    <textarea name="notes" rows="2" placeholder="Ringkasan hasil kunjungan atau kondisi stok toko..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="document.getElementById('modalRecordVisit').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700">Batal</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md">Simpan Kunjungan</button>
             </div>
         </form>
     </div>

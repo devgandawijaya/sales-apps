@@ -96,6 +96,7 @@
                         <th class="py-3 px-4 text-center">Stok Bebas</th>
                         <th class="py-3 px-4 text-right">Nilai Batch</th>
                         <th class="py-3 px-4">Rekomendasi Tindakan</th>
+                        <th class="py-3 px-4 text-right">Aksi Cepat</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -106,7 +107,10 @@
                                     {{ $alert['severity'] }}
                                 </span>
                             </td>
-                            <td class="py-3 px-4">{{ $alert['warehouse_name'] }}</td>
+                            <td class="py-3 px-4">
+                                <span class="font-medium block">{{ $alert['warehouse_name'] }}</span>
+                                <span class="text-[10px] font-mono text-slate-400">{{ $alert['warehouse_type'] ?? '' }}</span>
+                            </td>
                             <td class="py-3 px-4">
                                 <span class="font-bold text-slate-800 block">{{ $alert['product_name'] }}</span>
                                 <span class="text-[11px] text-slate-400 font-mono">{{ $alert['product_sku'] }}</span>
@@ -124,10 +128,23 @@
                             <td class="py-3 px-4 text-[11px] text-slate-600 max-w-xs">
                                 {{ $alert['recommended_action'] ?? '-' }}
                             </td>
+                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                                @if(($alert['warehouse_type'] ?? '') === 'BAD_STOCK')
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">Sudah di Bad Stock</span>
+                                @elseif($alert['qty_available'] > 0 && in_array($alert['severity'], ['EXPIRED', 'CRITICAL']) && ($badStockWarehouses ?? collect())->isNotEmpty() && (auth()->user()?->hasPermission('inventory', 'adjust_stock') || auth()->user()?->isSuperAdmin()))
+                                    <button type="button"
+                                            onclick="openQuarantineModal({{ $alert['stock_id'] }}, '{{ addslashes($alert['product_name']) }}', '{{ addslashes($alert['batch_number']) }}', {{ (int) $alert['qty_available'] }})"
+                                            class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-sm transition">
+                                        ⚠ Karantina
+                                    </button>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="py-8 text-center text-slate-400">Tidak ada batch produk mendekati masa kadaluwarsa pada kriteria ini.</td>
+                            <td colspan="11" class="py-8 text-center text-slate-400">Tidak ada batch produk mendekati masa kadaluwarsa pada kriteria ini.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -135,5 +152,52 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Aksi Cepat Karantina ke Gudang BAD_STOCK -->
+<div id="modalQuarantineBatch" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="text-base font-extrabold text-rose-700">Karantina Batch ke Gudang BAD_STOCK</h3>
+                <p id="quarantineSubtitle" class="text-[11px] text-slate-500">Memindahkan stok keluar dari gudang siap jual</p>
+            </div>
+            <button type="button" onclick="document.getElementById('modalQuarantineBatch').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">✕</button>
+        </div>
+        <form action="{{ route('inventory.expiry-alerts.quarantine') }}" method="POST" class="space-y-3.5 text-xs">
+            @csrf
+            <input type="hidden" name="stock_id" id="quarantineStockId">
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Gudang Tujuan Karantina (BAD_STOCK) *</label>
+                <select name="target_warehouse_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    @foreach($badStockWarehouses ?? [] as $bwh)
+                        <option value="{{ $bwh->id }}">{{ $bwh->code }} - {{ $bwh->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Qty Dipindahkan (Satuan Dasar) *</label>
+                <input type="number" name="qty" id="quarantineQtyInput" min="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Alasan Karantina *</label>
+                <input type="text" name="reason" id="quarantineReasonInput" value="Batch kedaluwarsa / mendekati expired — karantina dari gudang siap jual" required minlength="3" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="document.getElementById('modalQuarantineBatch').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700">Batal</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-md">Pindahkan ke Bad Stock</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function openQuarantineModal(stockId, productName, batchNumber, maxQty) {
+    document.getElementById('quarantineStockId').value = stockId;
+    document.getElementById('quarantineSubtitle').textContent = productName + ' (Batch: ' + batchNumber + ')';
+    const qInp = document.getElementById('quarantineQtyInput');
+    qInp.value = maxQty;
+    qInp.max = maxQty;
+    document.getElementById('modalQuarantineBatch').classList.remove('hidden');
+}
+</script>
 @endsection
 

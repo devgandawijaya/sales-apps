@@ -105,6 +105,16 @@ class Customer extends Model
         return $this->hasMany(\App\Domain\Sales\Models\Payment::class);
     }
 
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(\App\Domain\Sales\Models\CreditNote::class, 'customer_id');
+    }
+
+    public function creditLogs(): HasMany
+    {
+        return $this->hasMany(CustomerCreditLog::class, 'customer_id')->orderByDesc('id');
+    }
+
     public function getBranchNameAttribute(): string
     {
         return $this->branch?->name ?? '-';
@@ -120,18 +130,42 @@ class Customer extends Model
         return $this->channel === 'GT';
     }
 
+    /**
+     * Sum of currently active, approved temporary credit overrides (expires >= today).
+     */
+    public function activeOverrideAmount(): float
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('customer_credit_logs')) {
+            return 0.0;
+        }
+
+        return (float) CustomerCreditLog::where('customer_id', $this->id)
+            ->where('change_type', 'TEMPORARY_OVERRIDE')
+            ->where('status', 'APPROVED')
+            ->whereDate('override_expires_at', '>=', now()->toDateString())
+            ->sum('override_amount');
+    }
+
+    /**
+     * Effective credit limit = base credit_limit + active temporary overrides.
+     */
+    public function effectiveCreditLimit(): float
+    {
+        return \App\Support\MoneyMath::roundIdr((float) $this->credit_limit + $this->activeOverrideAmount());
+    }
+
     public function availableCredit(): float
     {
-        return (float) max(0, $this->credit_limit - $this->current_credit_used);
+        return (float) max(0, $this->effectiveCreditLimit() - (float) $this->current_credit_used);
     }
 
     public function hasAvailableCredit(float $requiredAmount): bool
     {
-        // If credit limit is 0, consider as strictly cash-only
-        if ($this->credit_limit <= 0) {
+        $effectiveLimit = $this->effectiveCreditLimit();
+        if ($effectiveLimit <= 0) {
             return false;
         }
 
-        return ($this->current_credit_used + $requiredAmount) <= $this->credit_limit;
+        return ((float) $this->current_credit_used + $requiredAmount) <= $effectiveLimit;
     }
 }

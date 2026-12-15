@@ -84,12 +84,22 @@
                     <option value="SPOT_CHECK" <?php echo e(old('count_type') === 'SPOT_CHECK' ? 'selected' : ''); ?>>Spot Check Insidentil</option>
                 </select>
             </div>
-            <div class="flex items-center pt-5">
+            <div class="flex flex-col justify-center gap-2 pt-3">
                 <label class="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" name="blind_count" value="1" <?php echo e(old('blind_count') ? 'checked' : ''); ?> class="rounded text-blue-600 focus:ring-blue-500">
                     <span class="text-xs font-semibold text-slate-700">Blind Count (Sembunyikan Stok Sistem dari Petugas)</span>
                 </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="freeze_warehouse" value="1" <?php echo e(old('freeze_warehouse') ? 'checked' : ''); ?> class="rounded text-rose-600 focus:ring-rose-500">
+                    <span class="text-xs font-semibold text-rose-700">Freeze Transaksi Gudang (Khusus Wall-to-Wall)</span>
+                </label>
             </div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Batas Toleransi Variansi Recount (%)</label>
+            <input type="number" name="variance_tolerance_pct" value="<?php echo e(old('variance_tolerance_pct', 2)); ?>" min="0" max="100" step="0.5" class="w-40 text-sm border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500">
+            <span class="text-[11px] text-slate-400 ml-2">Selisih melebihi batas ini akan memunculkan rekomendasi Hitung Ulang (Recount).</span>
         </div>
 
         <div>

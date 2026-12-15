@@ -45,8 +45,12 @@
                 <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
             </select>
 
-            <input type="text" name="search" value="<?php echo e(request('search')); ?>" placeholder="Cari No. Batch / Referensi..." class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 w-52">
-            <button type="submit" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded-lg text-xs font-semibold text-slate-700">Filter</button>
+            <input type="date" name="date_from" value="<?php echo e(request('date_from')); ?>" title="Tanggal Mulai" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500">
+            <span class="text-xs text-slate-400">s/d</span>
+            <input type="date" name="date_to" value="<?php echo e(request('date_to')); ?>" title="Tanggal Akhir" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500">
+
+            <input type="text" name="search" value="<?php echo e(request('search')); ?>" placeholder="Cari No. Batch / Referensi..." class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 w-48">
+            <button type="submit" class="px-3 py-2 bg-slate-900 hover:bg-slate-800 rounded-lg text-xs font-semibold text-white">Filter</button>
         </form>
     </div>
 

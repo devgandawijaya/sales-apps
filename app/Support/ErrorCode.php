@@ -24,6 +24,7 @@ class ErrorCode
     public const FIN_GIRO_NOT_PENDING = 'FIN_004_GIRO_NOT_PENDING';
     public const FIN_DO_NOT_ELIGIBLE = 'FIN_005_DO_NOT_ELIGIBLE';
     public const FIN_NO_OUTSTANDING_INVOICE = 'FIN_006_NO_OUTSTANDING_INVOICE';
+    public const FIN_GIRO_ALREADY_BOUNCED = 'FIN_007_GIRO_ALREADY_BOUNCED';
 
     // Module 2: Security, Company, RBAC & Audit
     public const SEC_UNAUTHENTICATED = 'SEC_401_UNAUTHENTICATED';
@@ -106,6 +107,9 @@ class ErrorCode
         }
         if (str_contains($msg, 'giro berstatus menunggu kliring')) {
             return ['http_status' => 422, 'error_code' => self::FIN_GIRO_NOT_PENDING];
+        }
+        if (str_contains($msg, 'sudah berstatus ditolak') || str_contains($msg, 'gagal cair')) {
+            return ['http_status' => 422, 'error_code' => self::FIN_GIRO_ALREADY_BOUNCED];
         }
         if (str_contains($msg, 'tidak dapat dibatalkan') || str_contains($msg, 'void')) {
             return ['http_status' => 422, 'error_code' => self::FIN_INVOICE_VOID_BLOCKED];

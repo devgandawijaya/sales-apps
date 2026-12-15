@@ -8,6 +8,7 @@ use App\Domain\Product\Models\ProductUnit;
 use App\Domain\Pricing\Models\PriceListItem;
 use App\Domain\Sales\DTO\DiscountCalculationResultDTO;
 use App\Domain\Sales\Exceptions\PriceNotFoundException;
+use App\Support\MoneyMath;
 
 class PricingEngineService
 {
@@ -49,24 +50,21 @@ class PricingEngineService
             }
         }
 
-        // Apply item-level stepped discounts: Net = Gross * (1 - d1%) * (1 - d2%) - nominal
-        $step1 = $grossAmount * (1 - ($discountPercent1 / 100));
-        $step2 = $step1 * (1 - ($discountPercent2 / 100));
-        $itemDiscountTotal = ($grossAmount - $step2) + $discountNominal;
-
-        // Apply Modern Trade on-invoice discount clamped at >= 0
-        if ($onInvoiceRate > 0) {
-            $extraMtDiscount = max(0, $step2 - $discountNominal) * ($onInvoiceRate / 100);
-            $itemDiscountTotal += $extraMtDiscount;
-        }
-
-        $netAmount = max(0, $grossAmount - $itemDiscountTotal);
+        // Apply stepped line discounts consistently via MoneyMath
+        $line = MoneyMath::steppedLineTotal(
+            unitPrice: (float) $unitPrice,
+            qty: $qtyOrdered,
+            discountPercent1: $discountPercent1,
+            discountPercent2: $discountPercent2,
+            discountNominal: $discountNominal,
+            mtOnInvoiceRate: $onInvoiceRate
+        );
 
         return new DiscountCalculationResultDTO(
-            unitPrice: $unitPrice,
-            grossAmount: $grossAmount,
-            itemDiscountTotal: $itemDiscountTotal,
-            netAmount: $netAmount,
+            unitPrice: MoneyMath::roundIdr((float) $unitPrice),
+            grossAmount: $line['gross'],
+            itemDiscountTotal: $line['discount_total'],
+            netAmount: $line['net'],
             onInvoiceDiscountRate: $onInvoiceRate,
             offInvoiceRebateRate: $offInvoiceRebateRate
         );
@@ -93,6 +91,9 @@ class PricingEngineService
             $item = (clone $query)->where('price_list_id', $priceListId)
                 ->whereHas('priceList', function ($q) {
                     $q->where('is_active', true)
+                      ->where(function ($aq) {
+                          $aq->whereNull('approval_status')->orWhere('approval_status', 'APPROVED');
+                      })
                       ->where('valid_from', '<=', now())
                       ->where(function ($w) {
                           $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
@@ -108,6 +109,9 @@ class PricingEngineService
         $channelPriceItem = (clone $query)->whereHas('priceList', function ($q) use ($customer) {
             $q->where('channel_type', $customer->channel)
               ->where('is_active', true)
+              ->where(function ($aq) {
+                  $aq->whereNull('approval_status')->orWhere('approval_status', 'APPROVED');
+              })
               ->where('valid_from', '<=', now())
               ->where(function ($w) {
                   $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
@@ -121,6 +125,9 @@ class PricingEngineService
         // Priority 3: Fallback across any active, date-valid price list for this exact unit
         $anyActivePrice = (clone $query)->whereHas('priceList', function ($q) {
             $q->where('is_active', true)
+              ->where(function ($aq) {
+                  $aq->whereNull('approval_status')->orWhere('approval_status', 'APPROVED');
+              })
               ->where('valid_from', '<=', now())
               ->where(function ($w) {
                   $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
@@ -135,6 +142,9 @@ class PricingEngineService
         $otherPricedItem = PriceListItem::where('product_id', $product->id)
             ->whereHas('priceList', function ($q) {
                 $q->where('is_active', true)
+                  ->where(function ($aq) {
+                      $aq->whereNull('approval_status')->orWhere('approval_status', 'APPROVED');
+                  })
                   ->where('valid_from', '<=', now())
                   ->where(function ($w) {
                       $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
@@ -166,16 +176,12 @@ class PricingEngineService
      */
     protected function applyPriceListItemDiscount(PriceListItem $item): float
     {
-        $base = (float) $item->unit_price;
-        $pct = (float) ($item->discount_percent ?? 0);
-        $nom = (float) ($item->discount_nominal ?? 0);
-
-        if ($pct <= 0 && $nom <= 0) {
-            return $base;
-        }
-
-        $afterPct = $base * (1 - ($pct / 100));
-        return max(0.0, round($afterPct - $nom, 2));
+        return MoneyMath::netUnitPrice(
+            unitPrice: (float) $item->unit_price,
+            discountPercent: (float) ($item->discount_percent ?? 0),
+            discountNominal: (float) ($item->discount_nominal ?? 0),
+            discountPercent2: (float) ($item->discount_percent_2 ?? 0)
+        );
     }
 }
 

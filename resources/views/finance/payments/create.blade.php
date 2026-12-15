@@ -61,12 +61,26 @@
                             <span class="text-slate-500">Plafon Kredit Terpakai:</span>
                             <span class="font-bold text-rose-600">Rp {{ number_format($selectedCustomer->current_credit_used, 0, ',', '.') }}</span>
                         </div>
-                        <div class="font-bold text-slate-700 pt-1">Daftar Faktur Belum Lunas:</div>
-                        <div class="space-y-1">
+                        <div class="font-bold text-slate-700 pt-1 flex items-center justify-between">
+                            <span>Daftar Faktur Belum Lunas:</span>
+                            <div class="inline-flex items-center gap-3 text-[11px]">
+                                <label class="inline-flex items-center gap-1 cursor-pointer">
+                                    <input type="radio" name="allocation_mode" value="FIFO" checked onchange="document.querySelectorAll('.manual-alloc-input').forEach(el => el.classList.add('hidden'))"> Alokasi Otomatis (FIFO)
+                                </label>
+                                <label class="inline-flex items-center gap-1 cursor-pointer text-blue-700">
+                                    <input type="radio" name="allocation_mode" value="MANUAL" onchange="document.querySelectorAll('.manual-alloc-input').forEach(el => el.classList.remove('hidden'))"> Alokasi Manual per Faktur
+                                </label>
+                            </div>
+                        </div>
+                        <div class="space-y-1.5">
                             @foreach($selectedCustomer->invoices as $inv)
-                                <div class="flex justify-between text-[11px] bg-slate-50 p-2 rounded">
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-slate-50 p-2 rounded">
                                     <span class="font-mono">{{ $inv->invoice_number }} (Jatuh tempo: {{ $inv->due_date?->format('d/m/Y') }})</span>
-                                    <span class="font-bold text-slate-900">Sisa: Rp {{ number_format($inv->balance_due, 0, ',', '.') }}</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-bold text-slate-900">Sisa: Rp {{ number_format($inv->balance_due, 0, ',', '.') }}</span>
+                                        <input type="number" name="manual_allocations[{{ $inv->id }}]" min="0" max="{{ $inv->balance_due }}" step="any" placeholder="Alokasi (Rp)"
+                                               class="manual-alloc-input hidden w-32 px-2 py-1 text-xs font-mono border border-blue-300 rounded-lg bg-white">
+                                    </div>
                                 </div>
                             @endforeach
                         </div>

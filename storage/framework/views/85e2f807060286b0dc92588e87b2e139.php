@@ -107,6 +107,16 @@
                         🚚 Berangkatkan (Dispatch & Potong Stok Asal)
                     </button>
                 </form>
+
+                <?php if($transfer->isCancellable()): ?>
+                <form action="<?php echo e(route('transfers.cancel', $transfer->id)); ?>" method="POST" class="flex flex-wrap gap-2 items-center mt-2 pt-2 border-t border-slate-100 w-full" onsubmit="return confirm('Batalkan dokumen transfer yang sudah disetujui ini?');">
+                    <?php echo csrf_field(); ?>
+                    <input type="text" name="cancellation_reason" placeholder="Alasan batal kirim sebelum dispatch (min. 5 karakter)..." required minlength="5" class="text-xs px-3 py-1.5 border border-rose-300 rounded-lg w-72 bg-white">
+                    <button type="submit" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition">
+                        ✕ Batalkan Transfer (CANCELLED)
+                    </button>
+                </form>
+                <?php endif; ?>
             <?php endif; ?>
 
             <?php if($transfer->isReceivable()): ?>
@@ -116,9 +126,62 @@
             <?php endif; ?>
 
             <?php if($transfer->status === 'COMPLETED'): ?>
-                <div class="text-xs font-medium text-emerald-700 flex items-center gap-2">
-                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    Transfer telah selesai diterima oleh <?php echo e($transfer->receiver->name ?? 'Staff'); ?> pada <?php echo e($transfer->received_date?->format('d M Y H:i')); ?>.
+                <div class="text-xs font-medium text-emerald-700 space-y-1">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        Transfer telah selesai diterima oleh <?php echo e($transfer->receiver->name ?? 'Staff'); ?> pada <?php echo e($transfer->received_date?->format('d M Y H:i')); ?>.
+                    </div>
+                    <?php if($transfer->reconciliation_action): ?>
+                        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs">
+                            <b>Berita Acara Rekonsiliasi Selisih (<?php echo e($transfer->reconciliation_action === 'FOLLOW_UP_TRANSFER' ? 'Tutup & Transfer Susulan' : 'Tutup Final Berita Acara'); ?>):</b>
+                            <?php echo e($transfer->reconciliation_notes); ?>
+
+                            <span class="block text-[10px] text-blue-600 mt-0.5">Direkonsiliasi oleh <?php echo e($transfer->reconciler?->name ?? '-'); ?> pada <?php echo e($transfer->reconciled_at?->format('d M Y H:i')); ?></span>
+                            <?php if($transfer->followUpTransfer): ?>
+                                <a href="<?php echo e(route('transfers.show', $transfer->followUpTransfer->id)); ?>" class="inline-block mt-1 font-bold underline text-blue-700">
+                                    &rarr; Buka Transfer Susulan #<?php echo e($transfer->followUpTransfer->transfer_number); ?>
+
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if($transfer->isReconcilable()): ?>
+                <div class="w-full p-4 rounded-xl bg-orange-50 border border-orange-200 space-y-3">
+                    <div>
+                        <h3 class="text-xs font-extrabold text-orange-900 uppercase">Penyelesaian Selisih Penerimaan Parsial (RECEIVED_PARTIAL)</h3>
+                        <p class="text-[11px] text-orange-700 mt-0.5">Terdapat selisih kuantitas atau barang rusak saat penerimaan. Pilih tindakan penyelesaian akhir agar dokumen tidak menggantung dan integritas ledger tetap terjaga.</p>
+                    </div>
+                    <form action="<?php echo e(route('transfers.reconcile', $transfer->id)); ?>" method="POST" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                        <?php echo csrf_field(); ?>
+                        <div class="md:col-span-4">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Metode Penyelesaian *</label>
+                            <select name="reconciliation_action" required class="w-full text-xs px-3 py-2 border border-orange-300 rounded-lg bg-white font-semibold">
+                                <option value="WRITE_OFF_CLOSED">Tutup Final dengan Berita Acara Selisih</option>
+                                <option value="FOLLOW_UP_TRANSFER">Tutup &amp; Buat Draft Transfer Susulan Sisa Selisih</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Alasan Standar</label>
+                            <select onchange="if(this.value) this.form.querySelector('input[name=reconciliation_notes]').value = this.value" class="w-full text-xs px-2.5 py-2 border border-orange-300 rounded-lg bg-white">
+                                <option value="">-- Pilih Template --</option>
+                                <?php $__currentLoopData = $reconciliationReasons ?? \App\Support\MasterOptions::TRANSFER_RECONCILIATION_REASONS; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $rVal => $rLabel): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                    <option value="<?php echo e($rVal); ?>"><?php echo e($rLabel); ?></option>
+                                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                            </select>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Berita Acara / Catatan *</label>
+                            <input type="text" name="reconciliation_notes" required minlength="5" placeholder="Kronologi selisih / nomor BA..." class="w-full text-xs px-3 py-2 border border-orange-300 rounded-lg bg-white">
+                        </div>
+                        <div class="md:col-span-2">
+                            <button type="submit" class="w-full px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-bold shadow-sm transition">
+                                ✓ Selesaikan
+                            </button>
+                        </div>
+                    </form>
                 </div>
             <?php endif; ?>
 

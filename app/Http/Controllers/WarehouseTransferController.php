@@ -180,7 +180,7 @@ class WarehouseTransferController extends Controller
 
     public function show(int $id)
     {
-        $transfer = StockTransfer::with(['fromWarehouse', 'toWarehouse', 'transitWarehouse', 'items.product', 'items.productUnit', 'creator', 'approver', 'receiver'])
+        $transfer = StockTransfer::with(['fromWarehouse', 'toWarehouse', 'transitWarehouse', 'items.product', 'items.productUnit', 'creator', 'approver', 'receiver', 'reconciler', 'followUpTransfer'])
             ->findOrFail($id);
 
         $recentDrivers = StockTransfer::whereNotNull('driver_name')->where('driver_name', '!=', '')->distinct()->limit(25)->pluck('driver_name')
@@ -191,9 +191,10 @@ class WarehouseTransferController extends Controller
             ->merge(DeliveryOrder::whereNotNull('vehicle_plate_number')->where('vehicle_plate_number', '!=', '')->distinct()->limit(25)->pluck('vehicle_plate_number'))
             ->unique()->sort()->values();
 
-        $rejectionReasons = MasterOptions::TRANSFER_REJECTION_REASONS;
+        $rejectionReasons = MasterOptions::options('transfer_rejection_reasons');
+        $reconciliationReasons = MasterOptions::options('transfer_reconciliation_reasons');
 
-        return view('inventory.transfers.show', compact('transfer', 'recentDrivers', 'recentVehicles', 'rejectionReasons'));
+        return view('inventory.transfers.show', compact('transfer', 'recentDrivers', 'recentVehicles', 'rejectionReasons', 'reconciliationReasons'));
     }
 
     public function submit(int $id)
@@ -218,6 +219,23 @@ class WarehouseTransferController extends Controller
                 ->with('success', "Pengiriman #{$transfer->transfer_number} telah disetujui dan siap dikirimkan.");
         } catch (\Throwable $e) {
             return back()->with('error', \App\Support\HumanError::translate($e, 'Persetujuan pengiriman belum berhasil'));
+        }
+    }
+
+    public function cancel(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'cancellation_reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $userId = Auth::id() ?? 1;
+        try {
+            $transfer = $this->transferService->cancelTransfer($id, $userId, $validated['cancellation_reason']);
+
+            return redirect()->route('transfers.show', $transfer->id)
+                ->with('warning', "Pengiriman #{$transfer->transfer_number} berhasil dibatalkan sebelum diberangkatkan.");
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Pembatalan pengiriman belum berhasil'));
         }
     }
 
@@ -293,6 +311,34 @@ class WarehouseTransferController extends Controller
                 ->with('warning', "Pengiriman #{$transfer->transfer_number} telah ditolak.");
         } catch (\Throwable $e) {
             return back()->with('error', \App\Support\HumanError::translate($e, 'Penolakan pengiriman belum berhasil'));
+        }
+    }
+
+    public function reconcile(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'reconciliation_action' => 'required|in:WRITE_OFF_CLOSED,FOLLOW_UP_TRANSFER',
+            'reconciliation_notes' => 'required|string|min:5|max:500',
+        ]);
+
+        $userId = Auth::id() ?? 1;
+
+        try {
+            $transfer = $this->transferService->reconcilePartialTransfer(
+                transferId: $id,
+                userId: $userId,
+                action: $validated['reconciliation_action'],
+                notes: $validated['reconciliation_notes']
+            );
+
+            $extra = $transfer->followUpTransfer
+                ? " Draft transfer susulan #{$transfer->followUpTransfer->transfer_number} telah dibuat."
+                : ' Berita acara selisih telah dicatat permanen.';
+
+            return redirect()->route('transfers.show', $transfer->id)
+                ->with('success', "Selisih pengiriman #{$transfer->transfer_number} berhasil direkonsiliasi dan ditutup (COMPLETED).{$extra}");
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', \App\Support\HumanError::translate($e, 'Rekonsiliasi selisih transfer belum berhasil'));
         }
     }
 }

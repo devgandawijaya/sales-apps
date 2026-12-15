@@ -26,6 +26,11 @@ class StockOpname extends Model
         'status',
         'count_type',
         'blind_count',
+        'freeze_warehouse',
+        'variance_tolerance_pct',
+        'recount_required',
+        'recount_count',
+        'recount_notes',
         'total_items_counted',
         'total_discrepancy_qty',
         'total_cogs_variance',
@@ -40,6 +45,10 @@ class StockOpname extends Model
     protected $casts = [
         'period_date' => 'date',
         'blind_count' => 'boolean',
+        'freeze_warehouse' => 'boolean',
+        'variance_tolerance_pct' => 'decimal:2',
+        'recount_required' => 'boolean',
+        'recount_count' => 'integer',
         'total_items_counted' => 'integer',
         'total_discrepancy_qty' => 'integer',
         'total_cogs_variance' => 'decimal:2',
@@ -74,12 +83,17 @@ class StockOpname extends Model
 
     public function isEditable(): bool
     {
-        return in_array($this->status, ['DRAFT', 'IN_PROGRESS']);
+        return in_array($this->status, ['DRAFT', 'IN_PROGRESS', 'RECOUNT_REQUIRED']);
     }
 
     public function isPostable(): bool
     {
-        return in_array($this->status, ['SUBMITTED', 'APPROVED']);
+        return in_array($this->status, ['SUBMITTED', 'APPROVED']) && !$this->recount_required;
+    }
+
+    public function needsRecount(): bool
+    {
+        return (bool) $this->recount_required || $this->status === 'RECOUNT_REQUIRED';
     }
 }
 

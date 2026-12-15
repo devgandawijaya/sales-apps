@@ -23,11 +23,15 @@ class Warehouse extends Model
         'address',
         'pic_name',
         'pic_phone',
+        'zones',
         'is_active',
+        'is_frozen',
     ];
 
     protected $casts = [
+        'zones' => 'array',
         'is_active' => 'boolean',
+        'is_frozen' => 'boolean',
     ];
 
     public function branch(): BelongsTo

@@ -6,6 +6,8 @@ use App\Domain\Pricing\Models\PriceList;
 use App\Domain\Pricing\Models\PriceListItem;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductUnit;
+use App\Domain\Security\Services\AuditLoggerService;
+use App\Domain\System\Services\CodeGeneratorService;
 use App\Domain\Tenant\TenantContext;
 use App\Support\MasterOptions;
 use App\Support\SpreadsheetHelper;
@@ -15,6 +17,9 @@ use Illuminate\Validation\Rule;
 
 class PriceListController extends Controller
 {
+    public function __construct(
+        protected CodeGeneratorService $codeGenerator
+    ) {}
     public function index(Request $request)
     {
         $query = PriceList::withCount('items');
@@ -76,19 +81,33 @@ class PriceListController extends Controller
             ? Rule::unique('price_lists', 'code')->where('tenant_id', $tenantId)
             : Rule::unique('price_lists', 'code');
 
+        $rawCode = strtoupper(trim((string) $request->input('code', '')));
+        if ($rawCode === '') {
+            $rawCode = $this->codeGenerator->generatePriceListCode(
+                (string) $request->input('channel_type', 'GT'),
+                $tenantId
+            );
+        }
+
         $request->merge([
-            'code' => strtoupper(trim((string) $request->input('code', ''))),
+            'code' => $rawCode,
             'currency' => strtoupper(trim((string) $request->input('currency', 'IDR'))),
         ]);
+
+        $currencies = MasterOptions::options('currencies');
+        $channels = MasterOptions::options('channels');
 
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9\-_]+$/', $codeUnique],
             'name' => 'required|string|max:100',
-            'channel_type' => 'required|in:GT,MT,WHOLESALE,RETAIL,ALL',
-            'currency' => ['required', 'string', Rule::in(array_keys(MasterOptions::CURRENCIES))],
+            'channel_type' => ['required', Rule::in(array_keys($channels))],
+            'currency' => ['required', 'string', Rule::in(array_keys($currencies))],
             'valid_from' => 'required|date',
             'valid_to' => 'nullable|date|after_or_equal:valid_from',
+            'require_approval' => 'nullable|boolean',
         ]);
+
+        $requiresApproval = (bool) ($validated['require_approval'] ?? false);
 
         $priceList = PriceList::create([
             'tenant_id' => \App\Domain\Tenant\TenantContext::getTenantId(),
@@ -98,7 +117,10 @@ class PriceListController extends Controller
             'currency' => strtoupper(trim($validated['currency'])),
             'valid_from' => $validated['valid_from'],
             'valid_to' => $validated['valid_to'] ?? null,
-            'is_active' => true,
+            'is_active' => !$requiresApproval,
+            'approval_status' => $requiresApproval ? 'DRAFT' : 'APPROVED',
+            'approved_by' => $requiresApproval ? null : auth()->id(),
+            'approved_at' => $requiresApproval ? null : now(),
         ]);
 
         return redirect()->route('price-lists.show', $priceList->id)
@@ -183,6 +205,7 @@ class PriceListController extends Controller
             'min_quantity' => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
             'discount_percent' => 'nullable|numeric|min:0|max:100',
+            'discount_percent_2' => 'nullable|numeric|min:0|max:100',
             'discount_nominal' => 'nullable|numeric|min:0',
         ]);
 
@@ -201,6 +224,7 @@ class PriceListController extends Controller
             [
                 'unit_price' => $validated['unit_price'],
                 'discount_percent' => (float) ($validated['discount_percent'] ?? 0),
+                'discount_percent_2' => (float) ($validated['discount_percent_2'] ?? 0),
                 'discount_nominal' => (float) ($validated['discount_nominal'] ?? 0),
             ]
         );
@@ -337,6 +361,111 @@ class PriceListController extends Controller
 
         return redirect()->route('price-lists.show', $priceList->id)
             ->with('success', "Item harga berhasil dihapus dari daftar harga.");
+    }
+
+    /**
+     * Duplicate / Clone a Price List header and all items into a new validity period atomically.
+     */
+    public function clonePriceList(Request $request, int $id)
+    {
+        $source = PriceList::with('items')->findOrFail($id);
+        $tenantId = TenantContext::getTenantId();
+
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:100',
+            'valid_from' => 'required|date',
+            'valid_to' => 'nullable|date|after_or_equal:valid_from',
+            'require_approval' => 'nullable|boolean',
+        ]);
+
+        $requiresApproval = (bool) ($validated['require_approval'] ?? true);
+
+        $cloned = DB::transaction(function () use ($source, $tenantId, $validated, $requiresApproval) {
+            $newCode = $this->codeGenerator->generatePriceListCode($source->channel_type, $tenantId);
+            $newList = PriceList::create([
+                'tenant_id' => $tenantId ?? $source->tenant_id,
+                'code' => $newCode,
+                'name' => !empty($validated['name']) ? trim($validated['name']) : ($source->name . ' (Salinan)'),
+                'channel_type' => $source->channel_type,
+                'currency' => $source->currency,
+                'valid_from' => $validated['valid_from'],
+                'valid_to' => $validated['valid_to'] ?? null,
+                'is_active' => !$requiresApproval,
+                'approval_status' => $requiresApproval ? 'DRAFT' : 'APPROVED',
+                'approved_by' => $requiresApproval ? null : auth()->id(),
+                'approved_at' => $requiresApproval ? null : now(),
+            ]);
+
+            foreach ($source->items as $item) {
+                PriceListItem::create([
+                    'price_list_id' => $newList->id,
+                    'product_id' => $item->product_id,
+                    'product_unit_id' => $item->product_unit_id,
+                    'min_quantity' => $item->min_quantity,
+                    'unit_price' => $item->unit_price,
+                    'discount_percent' => $item->discount_percent,
+                    'discount_percent_2' => $item->discount_percent_2 ?? 0,
+                    'discount_nominal' => $item->discount_nominal,
+                ]);
+            }
+
+            AuditLoggerService::log(
+                action: 'PRICE_LIST_CLONED',
+                entityType: 'PriceList',
+                entityId: (string) $newList->id,
+                newValues: ['source_id' => $source->id, 'new_code' => $newList->code, 'items_copied' => $source->items->count()]
+            );
+
+            return $newList;
+        });
+
+        return redirect()->route('price-lists.show', $cloned->id)
+            ->with('success', "Daftar harga berhasil disalin ke {$cloned->name} ({$cloned->code}) beserta {$source->items->count()} item.");
+    }
+
+    public function submitApproval(int $id)
+    {
+        $priceList = PriceList::findOrFail($id);
+        $priceList->update(['approval_status' => 'PENDING_APPROVAL', 'rejection_reason' => null]);
+
+        return redirect()->route('price-lists.show', $priceList->id)
+            ->with('success', "Daftar harga {$priceList->code} berhasil diajukan untuk persetujuan.");
+    }
+
+    public function approve(int $id)
+    {
+        $priceList = PriceList::findOrFail($id);
+        $priceList->update([
+            'approval_status' => 'APPROVED',
+            'is_active' => true,
+            'approved_by' => auth()->id(),
+            'approved_at' => now(),
+            'rejection_reason' => null,
+        ]);
+
+        AuditLoggerService::log(
+            action: 'PRICE_LIST_APPROVED',
+            entityType: 'PriceList',
+            entityId: (string) $priceList->id,
+            newValues: ['code' => $priceList->code, 'approval_status' => 'APPROVED']
+        );
+
+        return redirect()->route('price-lists.show', $priceList->id)
+            ->with('success', "Daftar harga {$priceList->code} telah disetujui dan berlaku aktif.");
+    }
+
+    public function reject(Request $request, int $id)
+    {
+        $validated = $request->validate(['reason' => 'required|string|min:5|max:300']);
+        $priceList = PriceList::findOrFail($id);
+        $priceList->update([
+            'approval_status' => 'REJECTED',
+            'is_active' => false,
+            'rejection_reason' => $validated['reason'],
+        ]);
+
+        return redirect()->route('price-lists.show', $priceList->id)
+            ->with('warning', "Daftar harga {$priceList->code} ditolak.");
     }
 
     public function destroy($id)

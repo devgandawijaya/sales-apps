@@ -71,15 +71,18 @@
 
             <div class="text-left sm:text-right space-y-1">
                 <div>
+                    <?php $effInv = $invoice->effective_status; ?>
                     <span class="inline-flex px-3 py-1 rounded-full text-xs font-bold
-                        <?php echo e($invoice->status === 'PAID' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : ''); ?>
+                        <?php echo e($effInv === 'PAID' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : ''); ?>
 
-                        <?php echo e($invoice->status === 'VOID' ? 'bg-slate-200 text-slate-700 border border-slate-300' : ''); ?>
+                        <?php echo e($effInv === 'VOID' ? 'bg-slate-200 text-slate-700 border border-slate-300' : ''); ?>
 
-                        <?php echo e($invoice->status === 'PARTIAL' ? 'bg-blue-100 text-blue-800 border border-blue-300' : ''); ?>
+                        <?php echo e($effInv === 'PARTIAL' ? 'bg-blue-100 text-blue-800 border border-blue-300' : ''); ?>
 
-                        <?php echo e(in_array($invoice->status, ['UNPAID', 'OVERDUE']) ? 'bg-amber-100 text-amber-800 border border-amber-300' : ''); ?>">
-                        Status: <?php echo e($invoice->status); ?>
+                        <?php echo e(in_array($effInv, ['OVERDUE', 'PARTIAL_OVERDUE']) ? 'bg-rose-100 text-rose-800 border border-rose-300' : ''); ?>
+
+                        <?php echo e($effInv === 'UNPAID' ? 'bg-amber-100 text-amber-800 border border-amber-300' : ''); ?>">
+                        Status: <?php echo e($effInv === 'PARTIAL_OVERDUE' ? 'SEBAGIAN (JATUH TEMPO)' : $effInv); ?>
 
                     </span>
                 </div>

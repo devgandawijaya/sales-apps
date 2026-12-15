@@ -105,6 +105,16 @@
                         🚚 Berangkatkan (Dispatch & Potong Stok Asal)
                     </button>
                 </form>
+
+                @if($transfer->isCancellable())
+                <form action="{{ route('transfers.cancel', $transfer->id) }}" method="POST" class="flex flex-wrap gap-2 items-center mt-2 pt-2 border-t border-slate-100 w-full" onsubmit="return confirm('Batalkan dokumen transfer yang sudah disetujui ini?');">
+                    @csrf
+                    <input type="text" name="cancellation_reason" placeholder="Alasan batal kirim sebelum dispatch (min. 5 karakter)..." required minlength="5" class="text-xs px-3 py-1.5 border border-rose-300 rounded-lg w-72 bg-white">
+                    <button type="submit" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition">
+                        ✕ Batalkan Transfer (CANCELLED)
+                    </button>
+                </form>
+                @endif
             @endif
 
             @if($transfer->isReceivable())
@@ -114,9 +124,60 @@
             @endif
 
             @if($transfer->status === 'COMPLETED')
-                <div class="text-xs font-medium text-emerald-700 flex items-center gap-2">
-                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    Transfer telah selesai diterima oleh {{ $transfer->receiver->name ?? 'Staff' }} pada {{ $transfer->received_date?->format('d M Y H:i') }}.
+                <div class="text-xs font-medium text-emerald-700 space-y-1">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        Transfer telah selesai diterima oleh {{ $transfer->receiver->name ?? 'Staff' }} pada {{ $transfer->received_date?->format('d M Y H:i') }}.
+                    </div>
+                    @if($transfer->reconciliation_action)
+                        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs">
+                            <b>Berita Acara Rekonsiliasi Selisih ({{ $transfer->reconciliation_action === 'FOLLOW_UP_TRANSFER' ? 'Tutup & Transfer Susulan' : 'Tutup Final Berita Acara' }}):</b>
+                            {{ $transfer->reconciliation_notes }}
+                            <span class="block text-[10px] text-blue-600 mt-0.5">Direkonsiliasi oleh {{ $transfer->reconciler?->name ?? '-' }} pada {{ $transfer->reconciled_at?->format('d M Y H:i') }}</span>
+                            @if($transfer->followUpTransfer)
+                                <a href="{{ route('transfers.show', $transfer->followUpTransfer->id) }}" class="inline-block mt-1 font-bold underline text-blue-700">
+                                    &rarr; Buka Transfer Susulan #{{ $transfer->followUpTransfer->transfer_number }}
+                                </a>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            @if($transfer->isReconcilable())
+                <div class="w-full p-4 rounded-xl bg-orange-50 border border-orange-200 space-y-3">
+                    <div>
+                        <h3 class="text-xs font-extrabold text-orange-900 uppercase">Penyelesaian Selisih Penerimaan Parsial (RECEIVED_PARTIAL)</h3>
+                        <p class="text-[11px] text-orange-700 mt-0.5">Terdapat selisih kuantitas atau barang rusak saat penerimaan. Pilih tindakan penyelesaian akhir agar dokumen tidak menggantung dan integritas ledger tetap terjaga.</p>
+                    </div>
+                    <form action="{{ route('transfers.reconcile', $transfer->id) }}" method="POST" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                        @csrf
+                        <div class="md:col-span-4">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Metode Penyelesaian *</label>
+                            <select name="reconciliation_action" required class="w-full text-xs px-3 py-2 border border-orange-300 rounded-lg bg-white font-semibold">
+                                <option value="WRITE_OFF_CLOSED">Tutup Final dengan Berita Acara Selisih</option>
+                                <option value="FOLLOW_UP_TRANSFER">Tutup &amp; Buat Draft Transfer Susulan Sisa Selisih</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Alasan Standar</label>
+                            <select onchange="if(this.value) this.form.querySelector('input[name=reconciliation_notes]').value = this.value" class="w-full text-xs px-2.5 py-2 border border-orange-300 rounded-lg bg-white">
+                                <option value="">-- Pilih Template --</option>
+                                @foreach($reconciliationReasons ?? \App\Support\MasterOptions::TRANSFER_RECONCILIATION_REASONS as $rVal => $rLabel)
+                                    <option value="{{ $rVal }}">{{ $rLabel }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Berita Acara / Catatan *</label>
+                            <input type="text" name="reconciliation_notes" required minlength="5" placeholder="Kronologi selisih / nomor BA..." class="w-full text-xs px-3 py-2 border border-orange-300 rounded-lg bg-white">
+                        </div>
+                        <div class="md:col-span-2">
+                            <button type="submit" class="w-full px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-bold shadow-sm transition">
+                                ✓ Selesaikan
+                            </button>
+                        </div>
+                    </form>
                 </div>
             @endif
 

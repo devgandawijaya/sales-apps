@@ -6,7 +6,9 @@ use App\Domain\Organization\Models\Warehouse;
 use App\Domain\Product\Models\Category;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductImage;
+use App\Domain\Product\Models\ProductPromotion;
 use App\Domain\Product\Models\ProductUnit;
+use App\Domain\System\Services\CodeGeneratorService;
 use App\Domain\Tenant\TenantContext;
 use App\Support\MasterOptions;
 use App\Support\SpreadsheetHelper;
@@ -17,6 +19,9 @@ use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
+    public function __construct(
+        protected CodeGeneratorService $codeGenerator
+    ) {}
     public function index(Request $request)
     {
         $query = Product::with(['category', 'units', 'images', 'stocks.warehouse:id,code,name']);
@@ -66,9 +71,14 @@ class ProductController extends Controller
 
         $categories = Category::where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'type']);
-        $baseUoms = MasterOptions::BASE_UOMS;
+        $baseUoms = MasterOptions::options('base_uoms');
+        $promotions = ProductPromotion::with(['triggerProduct:id,sku,name', 'bonusProduct:id,sku,name'])
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
 
-        return view('products.index', compact('products', 'stats', 'categories', 'warehouses', 'baseUoms'));
+        return view('products.index', compact('products', 'stats', 'categories', 'warehouses', 'baseUoms', 'promotions'));
     }
 
     public function create()
@@ -79,10 +89,11 @@ class ProductController extends Controller
             ->distinct()
             ->orderBy('brand')
             ->pluck('brand');
-        $baseUoms = MasterOptions::BASE_UOMS;
-        $packageUoms = MasterOptions::PACKAGE_UOMS;
+        $baseUoms = MasterOptions::options('base_uoms');
+        $packageUoms = MasterOptions::options('package_uoms');
+        $taxCategories = MasterOptions::options('tax_categories');
 
-        return view('products.create', compact('categories', 'existingBrands', 'baseUoms', 'packageUoms'));
+        return view('products.create', compact('categories', 'existingBrands', 'baseUoms', 'packageUoms', 'taxCategories'));
     }
 
     public function store(Request $request)
@@ -95,9 +106,24 @@ class ProductController extends Controller
             ? Rule::unique('products', 'barcode')->where('tenant_id', $tenantId)
             : Rule::unique('products', 'barcode');
 
+        // Auto-generate SKU and valid EAN-13 barcode when omitted
+        $rawSku = strtoupper(trim((string) $request->input('sku', '')));
+        if ($rawSku === '') {
+            $rawSku = $this->codeGenerator->generateProductSku(
+                $request->filled('category_id') ? (int) $request->input('category_id') : null,
+                $tenantId
+            );
+        }
+
+        $rawBarcode = trim((string) $request->input('barcode', ''));
+        if ($rawBarcode === '' && $request->boolean('auto_barcode', true)) {
+            $rawBarcode = $this->codeGenerator->generateEan13Barcode($tenantId);
+        }
+
         // Normalize UOM inputs to uppercase before validation
         $request->merge([
-            'sku' => strtoupper(trim((string) $request->input('sku', ''))),
+            'sku' => $rawSku,
+            'barcode' => $rawBarcode !== '' ? $rawBarcode : null,
             'base_uom' => strtoupper(trim((string) $request->input('base_uom', ''))),
         ]);
 
@@ -107,10 +133,15 @@ class ProductController extends Controller
                 if (is_array($u) && isset($u['unit_name'])) {
                     $u['unit_name'] = strtoupper(trim((string) $u['unit_name']));
                 }
+                if (is_array($u) && isset($u['parent_unit_name'])) {
+                    $u['parent_unit_name'] = strtoupper(trim((string) $u['parent_unit_name']));
+                }
                 $normalizedUnits[$k] = $u;
             }
             $request->merge(['units' => $normalizedUnits]);
         }
+
+        $taxCategories = MasterOptions::options('tax_categories');
 
         $validated = $request->validate([
             'name' => 'required|string|max:200',
@@ -120,6 +151,8 @@ class ProductController extends Controller
             'brand' => 'nullable|string|max:100',
             'base_uom' => ['required', 'string', 'max:20', Rule::in(MasterOptions::allUomCodes())],
             'cost_price' => 'required|numeric|min:0',
+            'tax_category' => ['nullable', 'string', Rule::in(array_keys($taxCategories))],
+            'tax_rate' => 'nullable|numeric|min:0|max:100',
             'weight_gram' => 'nullable|numeric|min:0',
             'volume_cbm' => 'nullable|numeric|min:0',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
@@ -127,13 +160,18 @@ class ProductController extends Controller
             'gallery.*' => 'image|mimes:jpg,jpeg,png,webp|max:2048',
             'units' => 'nullable|array',
             'units.*.unit_name' => ['nullable', 'string', 'max:30', Rule::in(MasterOptions::allUomCodes())],
-            'units.*.conversion_factor' => 'nullable|required_with:units.*.unit_name|integer|min:2',
+            'units.*.parent_unit_name' => ['nullable', 'string', 'max:30', Rule::in(MasterOptions::allUomCodes())],
+            'units.*.conversion_to_parent' => 'nullable|integer|min:2',
+            'units.*.conversion_factor' => 'nullable|integer|min:2',
             'units.*.barcode' => 'nullable|string|max:50',
         ]);
 
         $baseUomUpper = strtoupper(trim($validated['base_uom']));
+        $taxCategory = strtoupper((string) ($validated['tax_category'] ?? 'PPN'));
+        $isTaxable = $taxCategory === 'PPN';
+        $taxRate = $isTaxable ? (float) ($validated['tax_rate'] ?? 11.00) : 0.00;
 
-        DB::transaction(function () use ($validated, $baseUomUpper, $request) {
+        DB::transaction(function () use ($validated, $baseUomUpper, $taxCategory, $isTaxable, $taxRate, $request) {
             $barcode = !empty($validated['barcode']) ? trim($validated['barcode']) : null;
             $brand = !empty($validated['brand']) ? trim($validated['brand']) : null;
 
@@ -146,6 +184,9 @@ class ProductController extends Controller
                 'brand' => $brand,
                 'base_uom' => $baseUomUpper,
                 'cost_price' => $validated['cost_price'],
+                'is_taxable' => $isTaxable,
+                'tax_category' => $taxCategory,
+                'tax_rate' => $taxRate,
                 'weight_gram' => $validated['weight_gram'] ?? 0,
                 'volume_cbm' => $validated['volume_cbm'] ?? 0,
                 'is_active' => true,
@@ -153,30 +194,56 @@ class ProductController extends Controller
 
             $this->storeProductImages($product, $request);
 
-            // Selalu pastikan Base Unit (satuan dasar) terdaftar dengan faktor konversi 1
-            ProductUnit::create([
+            // Selalu pastikan Base Unit (Level 1) terdaftar dengan faktor konversi 1
+            $baseUnit = ProductUnit::create([
                 'product_id' => $product->id,
+                'parent_unit_id' => null,
                 'unit_name' => $baseUomUpper,
                 'conversion_factor' => 1,
+                'conversion_to_parent' => 1,
                 'barcode' => $barcode,
                 'is_base_unit' => true,
+                'hierarchy_level' => 1,
             ]);
 
-            // Daftarkan satuan tambahan (misal: DUS, KARTON, PAK)
+            // Daftarkan hierarki satuan bertingkat (> 2 level: misal PCS -> PAK -> KARTON)
+            $unitRegistry = [$baseUomUpper => $baseUnit];
             if (!empty($validated['units'])) {
                 foreach ($validated['units'] as $u) {
                     $uName = strtoupper(trim($u['unit_name'] ?? ''));
-                    $conv = (int) ($u['conversion_factor'] ?? 1);
-                    if ($uName !== '' && $uName !== $baseUomUpper && $conv > 1) {
-                        ProductUnit::updateOrCreate(
-                            ['product_id' => $product->id, 'unit_name' => $uName],
-                            [
-                                'conversion_factor' => $conv,
-                                'barcode' => !empty($u['barcode']) ? trim($u['barcode']) : null,
-                                'is_base_unit' => false,
-                            ]
-                        );
+                    if ($uName === '' || $uName === $baseUomUpper) {
+                        continue;
                     }
+
+                    $parentName = strtoupper(trim($u['parent_unit_name'] ?? ''));
+                    $parentUnit = ($parentName !== '' && isset($unitRegistry[$parentName]))
+                        ? $unitRegistry[$parentName]
+                        : $baseUnit;
+
+                    $convToParent = !empty($u['conversion_to_parent']) ? (int) $u['conversion_to_parent'] : null;
+                    if ($convToParent && $convToParent >= 2) {
+                        $cumulativeFactor = $convToParent * max(1, (int) $parentUnit->conversion_factor);
+                    } else {
+                        $cumulativeFactor = (int) ($u['conversion_factor'] ?? 1);
+                        $convToParent = max(1, (int) round($cumulativeFactor / max(1, (int) $parentUnit->conversion_factor)));
+                    }
+
+                    if ($cumulativeFactor < 2) {
+                        continue;
+                    }
+
+                    $createdUnit = ProductUnit::updateOrCreate(
+                        ['product_id' => $product->id, 'unit_name' => $uName],
+                        [
+                            'parent_unit_id' => $parentUnit->id,
+                            'conversion_factor' => $cumulativeFactor,
+                            'conversion_to_parent' => $convToParent,
+                            'barcode' => !empty($u['barcode']) ? trim($u['barcode']) : null,
+                            'is_base_unit' => false,
+                            'hierarchy_level' => ((int) $parentUnit->hierarchy_level) + 1,
+                        ]
+                    );
+                    $unitRegistry[$uName] = $createdUnit;
                 }
             }
         });
@@ -208,11 +275,12 @@ class ProductController extends Controller
             ->distinct()
             ->orderBy('brand')
             ->pluck('brand');
-        $baseUoms = MasterOptions::withExisting(MasterOptions::BASE_UOMS, $product->base_uom);
-        $packageUoms = MasterOptions::PACKAGE_UOMS;
+        $baseUoms = MasterOptions::withExisting(MasterOptions::options('base_uoms'), $product->base_uom);
+        $packageUoms = MasterOptions::options('package_uoms');
+        $taxCategories = MasterOptions::options('tax_categories');
         $hasStockOrTransactions = $product->stocks()->exists() || $product->salesOrderItems()->exists();
 
-        return view('products.edit', compact('product', 'categories', 'existingBrands', 'baseUoms', 'packageUoms', 'hasStockOrTransactions'));
+        return view('products.edit', compact('product', 'categories', 'existingBrands', 'baseUoms', 'packageUoms', 'taxCategories', 'hasStockOrTransactions'));
     }
 
     public function update(Request $request, $id)
@@ -559,6 +627,51 @@ class ProductController extends Controller
         return redirect()->route('products.index')
             ->with($inserted + $updated > 0 ? 'success' : 'warning', $summary)
             ->with('import_errors', $errors);
+    }
+
+    /**
+     * Store a Bundle or Free Goods promotion scheme for products.
+     */
+    public function storePromotion(Request $request)
+    {
+        $tenantId = TenantContext::getTenantId();
+        $validated = $request->validate([
+            'name' => 'required|string|max:150',
+            'promo_type' => 'required|in:FREE_GOODS,BUNDLE',
+            'trigger_product_id' => $tenantId ? ['required', Rule::exists('products', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:products,id'],
+            'min_qty' => 'required|integer|min:1',
+            'bonus_product_id' => $tenantId ? ['required', Rule::exists('products', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:products,id'],
+            'bonus_qty' => 'required|integer|min:1',
+            'bundle_price' => 'nullable|numeric|min:0',
+            'valid_from' => 'nullable|date',
+            'valid_to' => 'nullable|date|after_or_equal:valid_from',
+        ]);
+
+        $code = $this->codeGenerator->generatePromotionCode($tenantId);
+
+        ProductPromotion::create([
+            'tenant_id' => $tenantId,
+            'code' => $code,
+            'name' => trim($validated['name']),
+            'promo_type' => $validated['promo_type'],
+            'trigger_product_id' => (int) $validated['trigger_product_id'],
+            'min_qty' => (int) $validated['min_qty'],
+            'bonus_product_id' => (int) $validated['bonus_product_id'],
+            'bonus_qty' => (int) $validated['bonus_qty'],
+            'bundle_price' => $validated['bundle_price'] ?? null,
+            'valid_from' => $validated['valid_from'] ?? null,
+            'valid_to' => $validated['valid_to'] ?? null,
+            'is_active' => true,
+        ]);
+
+        return redirect()->route('products.index')->with('success', "Skema promo/bundling {$validated['name']} ({$code}) berhasil ditambahkan.");
+    }
+
+    public function destroyPromotion(int $promoId)
+    {
+        $promo = ProductPromotion::findOrFail($promoId);
+        $promo->update(['is_active' => false]);
+        return redirect()->route('products.index')->with('success', "Skema promo {$promo->name} dinonaktifkan.");
     }
 
     protected function storeProductImages(Product $product, Request $request): void

@@ -33,6 +33,14 @@ class StockTransfer extends Model
         'notes',
         'rejection_reason',
         'received_notes',
+        'reconciliation_action',
+        'reconciliation_notes',
+        'reconciled_by',
+        'reconciled_at',
+        'follow_up_transfer_id',
+        'cancelled_by',
+        'cancelled_at',
+        'cancellation_reason',
         'created_by',
         'received_by',
     ];
@@ -42,6 +50,8 @@ class StockTransfer extends Model
         'dispatched_at' => 'datetime',
         'received_date' => 'datetime',
         'approved_at' => 'datetime',
+        'reconciled_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function fromWarehouse(): BelongsTo
@@ -79,6 +89,16 @@ class StockTransfer extends Model
         return $this->belongsTo(User::class, 'received_by');
     }
 
+    public function reconciler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reconciled_by');
+    }
+
+    public function followUpTransfer(): BelongsTo
+    {
+        return $this->belongsTo(StockTransfer::class, 'follow_up_transfer_id');
+    }
+
     public function isSubmittable(): bool
     {
         return $this->status === 'DRAFT';
@@ -97,6 +117,21 @@ class StockTransfer extends Model
     public function isReceivable(): bool
     {
         return in_array($this->status, ['DISPATCHED', 'IN_TRANSIT']);
+    }
+
+    public function isReconcilable(): bool
+    {
+        return $this->status === 'RECEIVED_PARTIAL';
+    }
+
+    public function isCancellable(): bool
+    {
+        return in_array($this->status, ['APPROVED', 'PICKING']);
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 }
 

@@ -126,7 +126,18 @@
                             <?php endif; ?>
                         </td>
                         <td class="py-4 px-5 text-right font-bold text-slate-900"><?php echo e(number_format($s->qty_on_hand, 0, ',', '.')); ?> <?php echo e($s->base_uom); ?></td>
-                        <td class="py-4 px-5 text-right text-amber-600 font-medium"><?php echo e(number_format($s->qty_reserved, 0, ',', '.')); ?></td>
+                        <td class="py-4 px-5 text-right text-amber-600 font-medium">
+                            <?php if((int) $s->qty_reserved > 0): ?>
+                                <button type="button"
+                                        onclick="openReservedDrilldown(<?php echo e($s->warehouse_id); ?>, <?php echo e($s->product_id); ?>, <?php echo \Illuminate\Support\Js::from($s->product_name)->toHtml() ?>, <?php echo \Illuminate\Support\Js::from($s->warehouse_name)->toHtml() ?>)"
+                                        class="underline decoration-dotted font-bold hover:text-amber-800 cursor-pointer"
+                                        title="Klik untuk rincian Sales Order yang mengunci stok">
+                                    <?php echo e(number_format($s->qty_reserved, 0, ',', '.')); ?> 🔍
+                                </button>
+                            <?php else: ?>
+                                0
+                            <?php endif; ?>
+                        </td>
                         <td class="py-4 px-5 text-right font-extrabold text-indigo-600">
                             <?php echo e(number_format($s->qty_on_hand - $s->qty_reserved, 0, ',', '.')); ?> <?php echo e($s->base_uom); ?>
 
@@ -216,7 +227,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="sm:col-span-2">
                     <label class="block font-bold text-slate-700 mb-1">Gudang Tujuan *</label>
-                    <select name="warehouse_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    <select name="warehouse_id" id="assignWarehouseId" onchange="syncAssignProductStock()" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
                         <?php $__currentLoopData = $warehouses; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $wh): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                             <option value="<?php echo e($wh->id); ?>" <?php echo e(request('warehouse_id') == $wh->id ? 'selected' : ''); ?>><?php echo e($wh->code); ?> - <?php echo e($wh->name); ?> (<?php echo e($wh->type); ?>)</option>
                         <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
@@ -224,40 +235,46 @@
                 </div>
                 <div class="sm:col-span-2">
                     <label class="block font-bold text-slate-700 mb-1">Produk Master *</label>
-                    <select name="product_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    <select name="product_id" id="assignProductId" onchange="syncAssignProductStock()" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
                         <option value="">-- Pilih Produk --</option>
                         <?php $__currentLoopData = $products; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $prod): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                             <option value="<?php echo e($prod->id); ?>"><?php echo e($prod->sku); ?> - <?php echo e($prod->name); ?> (<?php echo e($prod->base_uom); ?>)</option>
                         <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                     </select>
+                    <div id="assignStockStatusBanner" class="hidden mt-2 p-2.5 rounded-xl text-[11px] font-semibold"></div>
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Stok Minimum (Reorder Point) *</label>
-                    <input type="number" name="min_stock" value="10" min="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                    <input type="number" name="min_stock" id="assignMinStock" value="10" min="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Stok Maksimum (Kapasitas) *</label>
-                    <input type="number" name="max_stock" value="500" min="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                    <input type="number" name="max_stock" id="assignMaxStock" value="500" min="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
                 </div>
-                <div class="sm:col-span-2">
-                    <label class="block font-bold text-slate-700 mb-1">Lokasi Rak / Bin (Opsional)</label>
-                    <input type="text" name="rack_location" placeholder="Contoh: RACK-A01-L2" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Zona Gudang</label>
+                    <input type="text" name="zone_code" id="assignZoneCode" placeholder="Contoh: ZONA-A" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Lorong / Rak</label>
+                    <input type="text" name="rack_location" id="assignRackLocation" placeholder="Contoh: RACK-A01-L2" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
                 </div>
 
-                <div class="sm:col-span-2 pt-2 border-t border-slate-100">
-                    <span class="text-[11px] font-bold text-blue-700 uppercase">Tambah Saldo Awal Batch (Opsional)</span>
+                <div class="sm:col-span-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-blue-700 uppercase">Saldo Awal & Nomor Batch Otomatis</span>
+                    <button type="button" onclick="regenerateAssignBatch()" class="text-[11px] font-bold text-indigo-600 hover:underline">↻ Generate Ulang Batch</button>
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Qty Awal (Satuan Dasar)</label>
-                    <input type="number" name="initial_qty" min="0" placeholder="Kosongkan jika 0" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                    <input type="number" name="initial_qty" id="assignInitialQty" min="0" placeholder="Otomatis / Input Produk Baru" class="w-full px-3 py-2 rounded-xl border border-slate-300">
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">No. Batch / Lot</label>
-                    <input type="text" name="batch_number" placeholder="LOT-<?php echo e(date('Ym')); ?>-01" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
+                    <label class="block font-bold text-slate-700 mb-1">No. Batch / Lot (Auto)</label>
+                    <input type="text" name="batch_number" id="assignBatchNumber" placeholder="Otomatis oleh sistem" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
                 </div>
                 <div class="sm:col-span-2">
                     <label class="block font-bold text-slate-700 mb-1">Tanggal Kedaluwarsa Batch</label>
-                    <input type="date" name="expiry_date" value="<?php echo e(date('Y-m-d', strtotime('+12 months'))); ?>" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                    <input type="date" name="expiry_date" id="assignExpiryDate" value="<?php echo e(date('Y-m-d', strtotime('+12 months'))); ?>" class="w-full px-3 py-2 rounded-xl border border-slate-300">
                 </div>
             </div>
             <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -267,6 +284,95 @@
         </form>
     </div>
 </div>
+
+<!-- Modal Drill-Down Qty Reserved (Rincian SO Pengunci Stok) -->
+<div id="modalReservedDrilldown" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="text-base font-extrabold text-slate-900">Rincian Dokumen Pengunci Stok (Qty Reserved)</h3>
+                <p id="reservedDrilldownSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+            <button type="button" onclick="document.getElementById('modalReservedDrilldown').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">✕</button>
+        </div>
+        <div id="reservedDrilldownBody" class="text-xs max-h-80 overflow-y-auto">Memuat data...</div>
+    </div>
+</div>
+
+<script>
+async function syncAssignProductStock() {
+    const whId = document.getElementById('assignWarehouseId')?.value;
+    const prodId = document.getElementById('assignProductId')?.value;
+    const qtyInput = document.getElementById('assignInitialQty');
+    const batchInput = document.getElementById('assignBatchNumber');
+    const banner = document.getElementById('assignStockStatusBanner');
+    if (!whId || !prodId) {
+        banner.classList.add('hidden');
+        return;
+    }
+    try {
+        const res = await fetch(`<?php echo e(route('api.inventory.product-stock-status')); ?>?warehouse_id=${whId}&product_id=${prodId}`);
+        const data = await res.json();
+        if (data.mapping) {
+            document.getElementById('assignMinStock').value = data.mapping.min_stock ?? 10;
+            document.getElementById('assignMaxStock').value = data.mapping.max_stock ?? 500;
+            document.getElementById('assignRackLocation').value = data.mapping.rack_location ?? '';
+            document.getElementById('assignZoneCode').value = data.mapping.zone_code ?? '';
+        }
+        batchInput.value = data.suggested_batch_number || '';
+        banner.classList.remove('hidden', 'bg-amber-50', 'text-amber-800', 'border-amber-200', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
+        if (data.has_existing_stock) {
+            qtyInput.value = data.existing_warehouse_qty;
+            qtyInput.readOnly = true;
+            qtyInput.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
+            banner.classList.add('bg-amber-50', 'text-amber-800', 'border', 'border-amber-200');
+            banner.innerText = `🔒 Stok eksisting gudang terdeteksi (${data.existing_warehouse_qty} unit; total seluruh gudang: ${data.existing_system_qty}). Input manual qty awal dikunci otomatis.`;
+        } else {
+            qtyInput.value = '';
+            qtyInput.readOnly = false;
+            qtyInput.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
+            banner.classList.add('bg-emerald-50', 'text-emerald-800', 'border', 'border-emerald-200');
+            banner.innerText = `✓ Belum ada stok di gudang ini (Total stok gudang lain: ${data.existing_system_qty}). Input saldo awal diizinkan dengan Batch otomatis.`;
+        }
+    } catch (e) {}
+}
+
+async function regenerateAssignBatch() {
+    const whId = document.getElementById('assignWarehouseId')?.value;
+    const prodId = document.getElementById('assignProductId')?.value;
+    if (!whId || !prodId) return;
+    const res = await fetch(`<?php echo e(route('api.generate-code')); ?>?type=batch&warehouse_id=${whId}&product_id=${prodId}`);
+    const data = await res.json();
+    if (data.code) document.getElementById('assignBatchNumber').value = data.code;
+}
+
+async function openReservedDrilldown(warehouseId, productId, productName, warehouseName) {
+    const modal = document.getElementById('modalReservedDrilldown');
+    const sub = document.getElementById('reservedDrilldownSubtitle');
+    const body = document.getElementById('reservedDrilldownBody');
+    sub.innerText = `${productName} • ${warehouseName}`;
+    body.innerHTML = '<div class="py-6 text-center text-slate-400">Mengambil rincian pesanan...</div>';
+    modal.classList.remove('hidden');
+    try {
+        const res = await fetch(`<?php echo e(route('api.inventory.reserved-breakdown')); ?>?warehouse_id=${warehouseId}&product_id=${productId}`);
+        const data = await res.json();
+        if (!data.orders || data.orders.length === 0) {
+            body.innerHTML = '<div class="py-6 text-center text-slate-400">Tidak ada pesanan aktif yang mengunci stok saat ini.</div>';
+            return;
+        }
+        const rows = data.orders.map(o => `
+            <tr class="border-b border-slate-100">
+                <td class="py-2 px-3 font-mono font-bold text-blue-600"><a href="${o.url}" class="hover:underline">${o.so_number}</a></td>
+                <td class="py-2 px-3">${o.customer_name}</td>
+                <td class="py-2 px-3 text-center"><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">${o.status}</span></td>
+                <td class="py-2 px-3 text-right font-mono font-bold">${o.qty_reserved_base}</td>
+            </tr>`).join('');
+        body.innerHTML = `<table class="w-full text-left"><thead class="bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th class="py-2 px-3">No. SO</th><th class="py-2 px-3">Pelanggan</th><th class="py-2 px-3 text-center">Status</th><th class="py-2 px-3 text-right">Qty Terkunci</th></tr></thead><tbody>${rows}</tbody></table>`;
+    } catch (e) {
+        body.innerHTML = '<div class="py-6 text-center text-rose-600">Gagal memuat rincian reservasi.</div>';
+    }
+}
+</script>
 <?php $__env->stopSection(); ?>
 
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH /var/www/html/resources/views/inventory/index.blade.php ENDPATH**/ ?>

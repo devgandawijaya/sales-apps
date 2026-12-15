@@ -85,6 +85,12 @@
         @if($transfer->notes)
             <div class="text-xs"><b>Catatan Pengirim:</b> {{ $transfer->notes }}</div>
         @endif
+        @if($transfer->reconciliation_notes)
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs">
+                <b>Berita Acara Rekonsiliasi Selisih ({{ $transfer->reconciliation_action }}):</b> {{ $transfer->reconciliation_notes }}
+                ({{ $transfer->reconciled_at?->format('d/m/Y H:i') }})
+            </div>
+        @endif
 
         <!-- Log Otorisasi & Tanda Tangan -->
         <div class="grid grid-cols-3 gap-6 pt-8 text-center">

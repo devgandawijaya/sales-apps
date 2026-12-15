@@ -187,7 +187,8 @@ class ProcessSalesReturnService
                 );
             }
 
-            // Update linked Invoice balance_due if an invoice is referenced (Credit Note effect)
+            // Update linked Invoice balance_due if an invoice is referenced & issue formal Credit Note record
+            $cnAppliedInvoiceId = null;
             if ($salesReturn->invoice_id) {
                 $invoice = Invoice::where('id', $salesReturn->invoice_id)->lockForUpdate()->first();
                 if ($invoice && (float) $invoice->balance_due > 0) {
@@ -197,7 +198,27 @@ class ProcessSalesReturnService
                         'balance_due' => $newBalance,
                         'status' => $newBalance <= 0 ? 'PAID' : ($invoice->paid_amount > 0 ? 'PARTIAL' : $invoice->status),
                     ]);
+                    $cnAppliedInvoiceId = $invoice->id;
                 }
+            }
+
+            // Record formal Credit Note document linked to this Sales Return
+            if (\Illuminate\Support\Facades\Schema::hasTable('credit_notes') && (float) $salesReturn->total_amount > 0) {
+                $codeGen = app(\App\Domain\System\Services\CodeGeneratorService::class);
+                \App\Domain\Sales\Models\CreditNote::create([
+                    'tenant_id' => $salesReturn->tenant_id,
+                    'branch_id' => $salesReturn->branch_id,
+                    'customer_id' => $salesReturn->customer_id,
+                    'cn_number' => $codeGen->generateCreditNoteNumber($salesReturn->branch_id, $salesReturn->tenant_id),
+                    'source_type' => 'SALES_RETURN',
+                    'source_id' => $salesReturn->id,
+                    'applied_invoice_id' => $cnAppliedInvoiceId,
+                    'amount' => (float) $salesReturn->total_amount,
+                    'status' => $cnAppliedInvoiceId ? 'APPLIED' : 'ISSUED',
+                    'notes' => "Otomatis dari Retur Penjualan {$salesReturn->return_number}",
+                    'created_by' => $approverId,
+                    'applied_at' => $cnAppliedInvoiceId ? Carbon::now() : null,
+                ]);
             }
 
             // Restore customer's credit limit with row lock
