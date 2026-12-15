@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Domain\Sales\Models\DeliveryOrder;
 use App\Domain\Sales\Models\SalesOrder;
 use App\Domain\Sales\Services\CreateDeliveryOrderService;
+use App\Domain\Tenant\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class DeliveryOrderController extends Controller
@@ -55,17 +57,37 @@ class DeliveryOrderController extends Controller
         $selectedOrderId = $request->query('sales_order_id');
         $selectedOrder = $selectedOrderId ? $approvedOrders->firstWhere('id', $selectedOrderId) : null;
 
-        return view('delivery_orders.create', compact('approvedOrders', 'selectedOrder'));
+        $recentDrivers = DeliveryOrder::whereNotNull('driver_name')
+            ->where('driver_name', '!=', '')
+            ->distinct()
+            ->orderBy('driver_name')
+            ->limit(40)
+            ->pluck('driver_name');
+
+        $recentPlates = DeliveryOrder::whereNotNull('vehicle_plate_number')
+            ->where('vehicle_plate_number', '!=', '')
+            ->distinct()
+            ->orderBy('vehicle_plate_number')
+            ->limit(40)
+            ->pluck('vehicle_plate_number');
+
+        return view('delivery_orders.create', compact('approvedOrders', 'selectedOrder', 'recentDrivers', 'recentPlates'));
     }
 
     public function store(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
+        $request->merge([
+            'driver_name' => trim((string) $request->input('driver_name', '')),
+            'vehicle_plate_number' => strtoupper(trim((string) $request->input('vehicle_plate_number', ''))),
+        ]);
+
         $validated = $request->validate([
-            'sales_order_id' => 'required|exists:sales_orders,id',
+            'sales_order_id' => $tenantId ? ['required', Rule::exists('sales_orders', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:sales_orders,id'],
             'driver_name' => 'required|string|max:100',
             'vehicle_plate_number' => 'required|string|max:30',
             'delivery_type' => 'required|in:DIRECT_STORE,CENTRAL_DC,CANVASS_DIRECT',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:500',
         ]);
 
         try {
@@ -74,7 +96,7 @@ class DeliveryOrderController extends Controller
                 driverName: $validated['driver_name'],
                 vehiclePlateNumber: $validated['vehicle_plate_number'],
                 deliveryType: $validated['delivery_type'],
-                notes: $validated['notes'],
+                notes: $validated['notes'] ?? null,
                 userId: auth()->id()
             );
 
@@ -102,6 +124,11 @@ class DeliveryOrderController extends Controller
     public function dispatchOrder($id)
     {
         $deliveryOrder = DeliveryOrder::findOrFail($id);
+
+        if ($deliveryOrder->status !== 'PREPARED') {
+            return back()->with('error', "Surat Jalan {$deliveryOrder->do_number} tidak dapat diberangkatkan ulang karena sudah dalam pengiriman atau selesai.");
+        }
+
         $deliveryOrder->update(['status' => 'DISPATCHED']);
 
         return back()->with('success', "Surat Jalan {$deliveryOrder->do_number} berhasil diberangkatkan.");
@@ -114,6 +141,11 @@ class DeliveryOrderController extends Controller
         ]);
 
         $deliveryOrder = DeliveryOrder::findOrFail($id);
+
+        if ($deliveryOrder->status !== 'DISPATCHED') {
+            return back()->with('error', "Surat Jalan {$deliveryOrder->do_number} hanya dapat dikonfirmasi diterima jika sedang dalam pengiriman.");
+        }
+
         $deliveryOrder->update([
             'status' => 'DELIVERED',
             'recipient_name' => $validated['recipient_name'],

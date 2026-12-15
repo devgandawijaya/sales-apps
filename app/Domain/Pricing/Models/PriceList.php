@@ -2,14 +2,18 @@
 
 namespace App\Domain\Pricing\Models;
 
+use App\Domain\Tenant\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PriceList extends Model
 {
+    use BelongsToTenant;
+
     protected $table = 'price_lists';
 
     protected $fillable = [
+        'tenant_id',
         'code',
         'name',
         'channel_type',
@@ -35,4 +39,3 @@ class PriceList extends Model
         return $this->hasMany(\App\Domain\Customer\Models\Customer::class, 'price_list_id');
     }
 }
-

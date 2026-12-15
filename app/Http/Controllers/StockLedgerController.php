@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Inventory\Models\StockLedgerEntry;
 use App\Domain\Inventory\Services\InventoryAnalyticsService;
 use App\Domain\Organization\Models\Warehouse;
+use App\Support\MasterOptions;
 use Illuminate\Http\Request;
 
 class StockLedgerController extends Controller
@@ -31,28 +32,89 @@ class StockLedgerController extends Controller
         }
 
         if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('batch_number', 'like', "%{$request->search}%")
-                  ->orWhere('reference_number', 'like', "%{$request->search}%");
+            $search = '%' . strtolower($request->search) . '%';
+            $query->where(function ($q) use ($search) {
+                $q->whereRaw('LOWER(batch_number) LIKE ?', [$search])
+                  ->orWhereRaw('LOWER(COALESCE(reference_number, \'\')) LIKE ?', [$search]);
             });
         }
 
-        $entries = $query->paginate(20);
-        $warehouses = Warehouse::where('is_active', true)->get();
+        $entries = $query->paginate(20)->withQueryString();
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
+        $entryTypes = MasterOptions::LEDGER_ENTRY_TYPES;
+        $referenceTypes = MasterOptions::LEDGER_REFERENCE_TYPES;
 
-        return view('inventory.ledger.index', compact('entries', 'warehouses'));
+        return view('inventory.ledger.index', compact('entries', 'warehouses', 'entryTypes', 'referenceTypes'));
     }
 
     public function expiryAlerts(Request $request)
     {
         $warehouseId = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
         $threshold = $request->filled('threshold') ? (int) $request->threshold : 90;
+        $severity = $request->filled('severity') ? strtoupper((string) $request->severity) : null;
+        $search = $request->filled('search') ? (string) $request->search : null;
 
-        $alerts = $this->analyticsService->getNearExpiryStock($threshold, $warehouseId);
+        $alerts = $this->analyticsService->getNearExpiryStock($threshold, $warehouseId, $severity, $search);
         $valuation = $this->analyticsService->getInventoryValuationSummary($warehouseId);
-        $warehouses = Warehouse::where('is_active', true)->get();
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
 
-        return view('inventory.alerts.index', compact('alerts', 'valuation', 'warehouses', 'threshold', 'warehouseId'));
+        return view('inventory.alerts.index', compact('alerts', 'valuation', 'warehouses', 'threshold', 'warehouseId', 'severity', 'search'));
+    }
+
+    public function exportExpiryAlerts(Request $request)
+    {
+        $warehouseId = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
+        $threshold = $request->filled('threshold') ? (int) $request->threshold : 90;
+        $severity = $request->filled('severity') ? strtoupper((string) $request->severity) : null;
+        $search = $request->filled('search') ? (string) $request->search : null;
+
+        $alerts = $this->analyticsService->getNearExpiryStock($threshold, $warehouseId, $severity, $search);
+        $filename = 'Laporan_Peringatan_Kadaluwarsa_' . date('Ymd_His') . '.csv';
+
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ];
+
+        $callback = function () use ($alerts) {
+            $handle = fopen('php://output', 'w');
+            fputs($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, [
+                'Urgensi', 'Gudang', 'SKU', 'Nama Produk', 'No. Batch',
+                'Tanggal Kadaluwarsa', 'Sisa Hari', 'Stok Fisik', 'Stok Bebas',
+                'Nilai Batch (IDR)', 'Rekomendasi Tindakan',
+            ]);
+            foreach ($alerts as $a) {
+                fputcsv($handle, [
+                    $a['severity'],
+                    $a['warehouse_name'],
+                    $a['product_sku'],
+                    $a['product_name'],
+                    $a['batch_number'],
+                    $a['expiry_date'],
+                    $a['days_left'] <= 0 ? 'KADALUWARSA' : $a['days_left'] . ' Hari',
+                    $a['qty_on_hand'],
+                    $a['qty_available'],
+                    $a['stock_value'],
+                    $a['recommended_action'],
+                ]);
+            }
+            fclose($handle);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function printExpiryAlerts(Request $request)
+    {
+        $warehouseId = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
+        $threshold = $request->filled('threshold') ? (int) $request->threshold : 90;
+        $severity = $request->filled('severity') ? strtoupper((string) $request->severity) : null;
+        $search = $request->filled('search') ? (string) $request->search : null;
+
+        $alerts = $this->analyticsService->getNearExpiryStock($threshold, $warehouseId, $severity, $search);
+
+        return view('inventory.alerts.print', compact('alerts', 'threshold', 'severity'));
     }
 
     public function exportLedger(Request $request)
@@ -66,6 +128,18 @@ class StockLedgerController extends Controller
 
         if ($request->filled('entry_type')) {
             $query->where('entry_type', $request->entry_type);
+        }
+
+        if ($request->filled('reference_type')) {
+            $query->where('reference_type', $request->reference_type);
+        }
+
+        if ($request->filled('search')) {
+            $search = '%' . strtolower($request->search) . '%';
+            $query->where(function ($q) use ($search) {
+                $q->whereRaw('LOWER(batch_number) LIKE ?', [$search])
+                  ->orWhereRaw('LOWER(COALESCE(reference_number, \'\')) LIKE ?', [$search]);
+            });
         }
 
         $entries = $query->get();

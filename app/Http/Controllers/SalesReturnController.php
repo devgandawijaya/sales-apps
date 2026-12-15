@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Customer\Models\Customer;
+use App\Domain\Inventory\Models\Stock;
 use App\Domain\Organization\Models\Branch;
 use App\Domain\Organization\Models\Warehouse;
 use App\Domain\Product\Models\Product;
@@ -10,6 +11,7 @@ use App\Domain\Product\Models\ProductUnit;
 use App\Domain\Sales\Models\Invoice;
 use App\Domain\Sales\Models\SalesReturn;
 use App\Domain\Sales\Services\ProcessSalesReturnService;
+use App\Support\MasterOptions;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -49,41 +51,83 @@ class SalesReturnController extends Controller
 
     public function create(Request $request)
     {
-        $branches = Branch::where('is_active', true)->get();
-        $warehouses = Warehouse::where('is_active', true)->get();
-        $customers = Customer::where('is_active', true)->orderBy('name')->get();
-        $products = Product::where('is_active', true)->with('units')->get();
-        $invoices = Invoice::orderBy('id', 'desc')->take(50)->get();
+        $branches = Branch::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'branch_id', 'code', 'name', 'type']);
+        $customers = Customer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'channel', 'branch_id']);
+        $products = Product::where('is_active', true)
+            ->with('units:id,product_id,unit_name,conversion_factor')
+            ->orderBy('name')
+            ->get(['id', 'sku', 'name', 'base_uom', 'cost_price']);
+        $invoices = Invoice::with('customer:id,name')
+            ->orderBy('id', 'desc')
+            ->take(100)
+            ->get(['id', 'invoice_number', 'customer_id', 'grand_total', 'balance_due']);
 
-        return view('returns.create', compact('branches', 'warehouses', 'customers', 'products', 'invoices'));
+        // Lightweight distinct batches per product for dropdown selection
+        $knownBatches = Stock::select('product_id', 'batch_number', 'expiry_date')
+            ->orderByDesc('expiry_date')
+            ->limit(250)
+            ->get()
+            ->unique(fn ($s) => $s->product_id . '|' . $s->batch_number)
+            ->values();
+
+        $returnReasons = MasterOptions::RETURN_REASONS;
+
+        // Pre-serialize clean JSON payloads in controller to avoid Blade @json comma-split parse errors
+        $unitMapPayload = $products->mapWithKeys(function ($p) {
+            return [
+                $p->id => $p->units->map(fn ($u) => [
+                    'id' => $u->id,
+                    'label' => $u->unit_name . ' (Isi: ' . $u->conversion_factor . ')',
+                    'factor' => (int) $u->conversion_factor,
+                ])->values()->all(),
+            ];
+        })->all();
+
+        $batchMapPayload = $knownBatches->groupBy('product_id')
+            ->map(fn ($list) => $list->pluck('batch_number')->values()->all())
+            ->all();
+
+        return view('returns.create', compact('branches', 'warehouses', 'customers', 'products', 'invoices', 'knownBatches', 'returnReasons', 'unitMapPayload', 'batchMapPayload'));
     }
 
     public function store(Request $request)
     {
+        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
         $validated = $request->validate([
-            'branch_id' => 'required|exists:branches,id',
-            'customer_id' => 'required|exists:customers,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
+            'branch_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('branches', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:branches,id'],
+            'customer_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:customers,id'],
+            'warehouse_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:warehouses,id'],
             'return_type' => 'required|in:GOOD_STOCK,BAD_STOCK_EXPIRED,BAD_STOCK_DAMAGED',
-            'invoice_id' => 'nullable|exists:invoices,id',
-            'product_id' => 'required|exists:products,id',
+            'invoice_id' => $tenantId ? ['nullable', \Illuminate\Validation\Rule::exists('invoices', 'id')->where('tenant_id', $tenantId)] : ['nullable', 'exists:invoices,id'],
+            'product_id' => $tenantId ? ['required', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:products,id'],
             'product_unit_id' => 'required|exists:product_units,id',
             'batch_number' => 'required|string|max:50',
             'qty' => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
-            'reason' => 'nullable|string',
-            'notes' => 'nullable|string',
+            'reason' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:1000',
         ]);
+
+        // Verify selected unit belongs to the selected product
+        $unitBelongs = ProductUnit::where('id', $validated['product_unit_id'])
+            ->where('product_id', $validated['product_id'])
+            ->exists();
+        if (!$unitBelongs) {
+            return back()->withInput()->withErrors([
+                'product_unit_id' => 'Satuan UOM yang dipilih tidak terdaftar pada produk ini.',
+            ]);
+        }
 
         try {
             $items = [
                 [
                     'product_id' => (int) $validated['product_id'],
                     'product_unit_id' => (int) $validated['product_unit_id'],
-                    'batch_number' => $validated['batch_number'],
+                    'batch_number' => trim($validated['batch_number']),
                     'qty' => (int) $validated['qty'],
                     'unit_price' => (float) $validated['unit_price'],
-                    'reason' => $validated['reason'] ?? 'Retur barang pelanggan',
+                    'reason' => $validated['reason'] ?: 'Retur barang pelanggan',
                 ]
             ];
 

@@ -14,10 +14,10 @@ class QuotaEnforcerService
      */
     public function validateCanAddUser(Tenant $tenant): void
     {
-        $currentCount = $tenant->users()->count();
+        $currentCount = $tenant->users()->withoutGlobalScopes()->count();
         if ($currentCount >= $tenant->max_users) {
             throw ValidationException::withMessages([
-                'quota' => "Batas kuota user untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_users} user). Silakan upgrade paket langganan Anda."
+                'quota' => "Batas kuota pengguna untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_users} pengguna). Silakan tingkatkan paket langganan Anda."
             ]);
         }
     }
@@ -29,10 +29,10 @@ class QuotaEnforcerService
      */
     public function validateCanAddBranch(Tenant $tenant): void
     {
-        $currentCount = $tenant->branches()->count();
+        $currentCount = $tenant->branches()->withoutGlobalScopes()->count();
         if ($currentCount >= $tenant->max_branches) {
             throw ValidationException::withMessages([
-                'quota' => "Batas kuota cabang untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_branches} cabang). Silakan upgrade paket langganan Anda."
+                'quota' => "Batas kuota cabang untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_branches} cabang). Silakan tingkatkan paket langganan Anda."
             ]);
         }
     }
@@ -44,10 +44,10 @@ class QuotaEnforcerService
      */
     public function validateCanAddWarehouse(Tenant $tenant): void
     {
-        $currentCount = $tenant->warehouses()->count();
+        $currentCount = $tenant->warehouses()->withoutGlobalScopes()->count();
         if ($currentCount >= $tenant->max_warehouses) {
             throw ValidationException::withMessages([
-                'quota' => "Batas kuota gudang untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_warehouses} gudang). Silakan upgrade paket langganan Anda."
+                'quota' => "Batas kuota gudang untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_warehouses} gudang). Silakan tingkatkan paket langganan Anda."
             ]);
         }
     }
@@ -59,23 +59,23 @@ class QuotaEnforcerService
      */
     public function validateCanAddCompany(Tenant $tenant): void
     {
-        $currentCount = $tenant->companies()->count();
+        $currentCount = $tenant->companies()->withoutGlobalScopes()->count();
         if ($currentCount >= $tenant->max_companies) {
             throw ValidationException::withMessages([
-                'quota' => "Batas kuota entitas perusahaan untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_companies} perusahaan). Silakan upgrade paket langganan Anda."
+                'quota' => "Batas kuota perusahaan untuk paket langganan Anda telah tercapai (Maksimal {$tenant->max_companies} perusahaan). Silakan tingkatkan paket langganan Anda."
             ]);
         }
     }
 
     /**
-     * Get usage summary for a tenant.
+     * Get usage summary for a tenant (bypasses TenantScope so counts are always accurate).
      */
     public function getUsageSummary(Tenant $tenant): array
     {
-        $usersCount = $tenant->users()->count();
-        $branchesCount = $tenant->branches()->count();
-        $warehousesCount = $tenant->warehouses()->count();
-        $companiesCount = $tenant->companies()->count();
+        $usersCount = $tenant->users()->withoutGlobalScopes()->count();
+        $branchesCount = $tenant->branches()->withoutGlobalScopes()->count();
+        $warehousesCount = $tenant->warehouses()->withoutGlobalScopes()->count();
+        $companiesCount = $tenant->companies()->withoutGlobalScopes()->count();
 
         return [
             'users' => [
@@ -101,4 +101,3 @@ class QuotaEnforcerService
         ];
     }
 }
-

@@ -43,7 +43,7 @@ class ApproveSalesOrderService
                 ->firstOrFail();
 
             if (!in_array($order->status, ['PENDING_APPROVAL', 'DRAFT'])) {
-                throw new InvalidArgumentException("Hanya pesanan yang berstatus Draf atau Menunggu Persetujuan yang dapat disetujui (Status saat ini: {$order->status}).");
+                throw new InvalidArgumentException("Hanya pesanan yang berstatus Draf atau Menunggu Persetujuan yang dapat disetujui.");
             }
 
             // -----------------------------------------------------------------
@@ -87,18 +87,20 @@ class ApproveSalesOrderService
             $isCredit = strtoupper((string)$customer->payment_type) === 'CREDIT' || $customer->term_of_payment > 0;
             $wasPendingApproval = ($order->status === 'PENDING_APPROVAL');
 
-            // If order was DRAFT (not already allocated in PENDING_APPROVAL), check and increment credit
-            if (!$wasPendingApproval && $isCredit && !$forceOverride) {
-                $newProjectedCredit = (float)$customer->current_credit_used + (float)$order->grand_total;
-                $creditLimit = (float)$customer->credit_limit;
+            // If order was DRAFT (not already allocated in PENDING_APPROVAL), validate credit (unless override) and ALWAYS increment credit used
+            if (!$wasPendingApproval && $isCredit) {
+                if (!$forceOverride) {
+                    $newProjectedCredit = (float) $customer->current_credit_used + (float) $order->grand_total;
+                    $creditLimit = (float) $customer->credit_limit;
 
-                if ($newProjectedCredit > $creditLimit) {
-                    throw new CreditLimitExceededException(
-                        customerName: $customer->name,
-                        currentUsed: (float)$customer->current_credit_used,
-                        orderAmount: (float)$order->grand_total,
-                        creditLimit: $creditLimit
-                    );
+                    if ($newProjectedCredit > $creditLimit) {
+                        throw new CreditLimitExceededException(
+                            customerName: $customer->name,
+                            currentUsed: (float) $customer->current_credit_used,
+                            orderAmount: (float) $order->grand_total,
+                            creditLimit: $creditLimit
+                        );
+                    }
                 }
 
                 $customer->increment('current_credit_used', (float) $order->grand_total);
@@ -206,8 +208,12 @@ class ApproveSalesOrderService
             // Release customer credit and stock reservation if previously reserved
             if ($order->status === 'PENDING_APPROVAL') {
                 $customer = Customer::where('id', $order->customer_id)->lockForUpdate()->first();
-                if ($customer && (float) $customer->current_credit_used >= (float) $order->grand_total) {
-                    $customer->decrement('current_credit_used', (float) $order->grand_total);
+                if ($customer) {
+                    $usedCredit = strtoupper((string) $customer->payment_type) === 'CREDIT' || (int) $order->payment_term_days > 0;
+                    if ($usedCredit && (float) $customer->current_credit_used > 0) {
+                        $releaseCredit = min((float) $customer->current_credit_used, (float) $order->grand_total);
+                        $customer->decrement('current_credit_used', $releaseCredit);
+                    }
                 }
 
                 // Release reserved stock batches

@@ -21,7 +21,7 @@
         </a>
     </div>
 
-    <form action="{{ route('products.store') }}" method="POST" class="space-y-6">
+    <form action="{{ route('products.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
         @csrf
 
         <!-- Informasi Utama Produk -->
@@ -65,35 +65,59 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Merek / Brand</label>
-                    <input type="text" name="brand" value="{{ old('brand') }}" placeholder="Contoh: Kenangan / Indofood"
+                    <input type="text" name="brand" list="brandOptionsList" value="{{ old('brand') }}" placeholder="Pilih merek terdaftar atau ketik merek baru"
                            class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <datalist id="brandOptionsList">
+                        @foreach($existingBrands as $br)
+                            <option value="{{ $br }}"></option>
+                        @endforeach
+                    </datalist>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Foto Utama Produk (Thumbnail)</label>
+                    <input type="file" name="image" accept="image/jpeg,image/png,image/webp"
+                           class="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white">
+                    <span class="text-[10px] text-slate-400">Format JPG/PNG/WEBP, maksimal 2 MB.</span>
+                    @error('image') <span class="text-[11px] text-rose-500 block">{{ $message }}</span> @enderror
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Galeri Foto Tambahan (Opsional, maks. 5)</label>
+                    <input type="file" name="gallery[]" multiple accept="image/jpeg,image/png,image/webp"
+                           class="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white">
+                    <span class="text-[10px] text-slate-400">Foto tampak samping, kemasan karton, atau barcode.</span>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Modal Pokok / COGS (Rp) <span class="text-rose-500">*</span></label>
-                    <input type="number" step="0.01" name="cost_price" value="{{ old('cost_price', 0) }}" required
+                    <input type="number" step="0.01" min="0" name="cost_price" value="{{ old('cost_price', 0) }}" required
                            class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
-                    <span class="text-[10px] text-slate-400">Harga per satuan dasar (base UOM) untuk valuasi aset gudang.</span>
+                    <span class="text-[10px] text-slate-400">Harga per satuan dasar untuk valuasi aset gudang.</span>
                     @error('cost_price') <span class="text-[11px] text-rose-500">{{ $message }}</span> @enderror
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan Dasar Terkecil (Base UOM) <span class="text-rose-500">*</span></label>
-                    <input type="text" name="base_uom" id="base_uom_input" value="{{ old('base_uom', 'PCS') }}" required placeholder="Contoh: PCS, BOTOL, BUNGKUS, SAK"
-                           class="w-full px-3.5 py-2 text-xs uppercase font-bold text-blue-700 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
-                    <span class="text-[10px] text-slate-400">Satuan terkecil yang digunakan untuk pencatatan mutasi stok.</span>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan Dasar Terkecil <span class="text-rose-500">*</span></label>
+                    <select name="base_uom" id="base_uom_input" required
+                            class="w-full px-3 py-2 text-xs font-bold text-blue-700 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach($baseUoms as $code => $label)
+                            <option value="{{ $code }}" {{ strtoupper(old('base_uom', 'PCS')) === $code ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <span class="text-[10px] text-slate-400">Satuan terkecil standar untuk pencatatan stok (dropdown terkunci agar seragam).</span>
                     @error('base_uom') <span class="text-[11px] text-rose-500">{{ $message }}</span> @enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Berat Per Satuan Dasar (Gram)</label>
-                    <input type="number" step="0.01" name="weight_gram" value="{{ old('weight_gram', 0) }}"
+                    <input type="number" step="0.01" min="0" name="weight_gram" value="{{ old('weight_gram', 0) }}"
                            class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Volume Per Satuan Dasar (CBM)</label>
-                    <input type="number" step="0.0001" name="volume_cbm" value="{{ old('volume_cbm', 0) }}"
+                    <input type="number" step="0.0001" min="0" name="volume_cbm" value="{{ old('volume_cbm', 0) }}"
                            class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
             </div>
@@ -126,9 +150,14 @@
                 <!-- Baris Satuan Dinamis -->
                 <div class="unit-row grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="sm:col-span-4">
-                        <label class="block text-[10px] font-bold text-slate-500 mb-1">NAMA SATUAN (UOM)</label>
-                        <input type="text" name="units[0][unit_name]" placeholder="Misal: DUS / KARTON"
-                               class="w-full px-3 py-1.5 text-xs font-bold uppercase rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">NAMA SATUAN KEMASAN</label>
+                        <select name="units[0][unit_name]"
+                                class="w-full px-3 py-1.5 text-xs font-bold uppercase rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                            <option value="">-- Pilih Satuan Tambahan (Opsional) --</option>
+                            @foreach($packageUoms as $code => $label)
+                                <option value="{{ $code }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="sm:col-span-4">
                         <label class="block text-[10px] font-bold text-slate-500 mb-1">FAKTOR KONVERSI (KE BASE UOM)</label>
@@ -179,16 +208,21 @@ document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.base-uom-suffix').forEach(el => el.textContent = val);
     }
 
-    baseUomInput.addEventListener('input', updateBaseUomLabels);
+    const packageUomOptionsHtml = `<option value="">-- Pilih Satuan Tambahan --</option>` +
+        Object.entries(@json($packageUoms)).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+
+    baseUomInput.addEventListener('change', updateBaseUomLabels);
 
     btnAdd.addEventListener('click', function () {
         const row = document.createElement('div');
         row.className = 'unit-row grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl bg-slate-50 border border-slate-200';
         row.innerHTML = `
             <div class="sm:col-span-4">
-                <label class="block text-[10px] font-bold text-slate-500 mb-1">NAMA SATUAN (UOM)</label>
-                <input type="text" name="units[${unitIndex}][unit_name]" placeholder="Misal: PAK / RENCENG"
-                       class="w-full px-3 py-1.5 text-xs font-bold uppercase rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                <label class="block text-[10px] font-bold text-slate-500 mb-1">NAMA SATUAN KEMASAN</label>
+                <select name="units[${unitIndex}][unit_name]"
+                        class="w-full px-3 py-1.5 text-xs font-bold uppercase rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                    ${packageUomOptionsHtml}
+                </select>
             </div>
             <div class="sm:col-span-4">
                 <label class="block text-[10px] font-bold text-slate-500 mb-1">FAKTOR KONVERSI (KE BASE UOM)</label>

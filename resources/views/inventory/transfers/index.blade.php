@@ -26,7 +26,7 @@
     <!-- Table -->
     <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-100 flex flex-wrap gap-3 justify-between items-center bg-slate-50/50">
-            <form action="{{ route('transfers.index') }}" method="GET" class="flex flex-wrap gap-3 items-center">
+            <form action="{{ route('transfers.index') }}" method="GET" data-auto-filter class="flex flex-wrap gap-3 items-center">
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari No. Transfer..." class="text-sm px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 w-48">
                 <select name="status" class="text-sm px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
                     <option value="">Semua Status</option>
@@ -34,6 +34,7 @@
                     <option value="SUBMITTED" {{ request('status') == 'SUBMITTED' ? 'selected' : '' }}>SUBMITTED</option>
                     <option value="APPROVED" {{ request('status') == 'APPROVED' ? 'selected' : '' }}>APPROVED</option>
                     <option value="IN_TRANSIT" {{ request('status') == 'IN_TRANSIT' ? 'selected' : '' }}>IN_TRANSIT</option>
+                    <option value="RECEIVED_PARTIAL" {{ request('status') == 'RECEIVED_PARTIAL' ? 'selected' : '' }}>RECEIVED_PARTIAL</option>
                     <option value="COMPLETED" {{ request('status') == 'COMPLETED' ? 'selected' : '' }}>COMPLETED</option>
                     <option value="REJECTED" {{ request('status') == 'REJECTED' ? 'selected' : '' }}>REJECTED</option>
                 </select>
@@ -78,6 +79,8 @@
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">COMPLETED</span>
                                 @elseif($trf->status === 'IN_TRANSIT')
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 animate-pulse">IN_TRANSIT</span>
+                                @elseif($trf->status === 'RECEIVED_PARTIAL')
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800">RECEIVED_PARTIAL</span>
                                 @elseif($trf->status === 'APPROVED')
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">APPROVED</span>
                                 @elseif($trf->status === 'SUBMITTED')

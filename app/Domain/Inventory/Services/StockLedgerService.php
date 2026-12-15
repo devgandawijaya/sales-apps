@@ -7,6 +7,7 @@ use App\Domain\Inventory\Models\StockLedgerEntry;
 use App\Domain\Inventory\Models\StockMutation;
 use App\Domain\Product\Models\Product;
 use App\Domain\Tenant\TenantContext;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -27,7 +28,7 @@ class StockLedgerService
         string $referenceType,
         ?int $referenceId,
         ?string $referenceNumber,
-        int $qtyChange, // positive (in) or negative (out)
+        int $qtyChange, // positive (in) or negative (out) in Base UOM
         float $unitCost = 0.0,
         ?string $notes = null,
         ?int $userId = null,
@@ -61,13 +62,24 @@ class StockLedgerService
                 ->first();
 
             $qtyBefore = $stock ? (int) $stock->qty_on_hand : 0;
+            $qtyReserved = $stock ? (int) $stock->qty_reserved : 0;
             $qtyAfter = $qtyBefore + $qtyChange;
 
             if ($qtyAfter < 0) {
                 $product = Product::find($productId);
-                $sku = $product ? $product->sku : "PRD-{$productId}";
+                $label = $product ? $product->name : "barang ini";
                 throw new InvalidArgumentException(
-                    "Stok tidak mencukupi untuk barang {$sku} (Batch {$batchNumber}). Tersedia: {$qtyBefore}, dibutuhkan: " . abs($qtyChange) . "."
+                    "Stok tidak mencukupi untuk {$label} (Lot {$batchNumber}). Tersedia: {$qtyBefore}, dibutuhkan: " . abs($qtyChange) . "."
+                );
+            }
+
+            // Protect reserved stock from being stolen by non-DeliveryOrder outbound movements
+            if ($qtyChange < 0 && $referenceType !== 'DELIVERY_ORDER' && $qtyAfter < $qtyReserved) {
+                $availableUnreserved = max(0, $qtyBefore - $qtyReserved);
+                $product = Product::find($productId);
+                $label = $product ? $product->name : "barang ini";
+                throw new InvalidArgumentException(
+                    "Stok bebas untuk {$label} (Lot {$batchNumber}) tidak mencukupi karena sebagian sedang dipesan. Stok bebas: {$availableUnreserved}, dibutuhkan: " . abs($qtyChange) . "."
                 );
             }
 
@@ -90,10 +102,8 @@ class StockLedgerService
                 ]);
             }
 
-            // Compute total cost
             $totalCost = round(abs($qtyChange) * $unitCost, 2);
 
-            // Create immutable stock ledger entry
             $ledgerEntry = StockLedgerEntry::create([
                 'tenant_id' => $tenantId,
                 'warehouse_id' => $warehouseId,
@@ -113,8 +123,8 @@ class StockLedgerService
                 'created_at' => Carbon::now(),
             ]);
 
-            // Synchronize with legacy StockMutation if a valid user is present
-            $creatorId = $userId ?: (DB::table('users')->value('id') ?? null);
+            // Synchronize legacy StockMutation scoped strictly to current tenant's users
+            $creatorId = $userId ?: User::value('id');
             if ($creatorId) {
                 StockMutation::create([
                     'warehouse_id' => $warehouseId,

@@ -10,7 +10,7 @@
             <p class="text-sm text-slate-500 mt-1">Audit log persediaan fisik permanen (Append-Only) dengan pencatatan mutasi double-entry.</p>
         </div>
         <div class="flex items-center gap-2">
-            <a href="{{ route('inventory.ledger.export') }}" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+            <a href="{{ route('inventory.ledger.export', request()->query()) }}" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
                 <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 <span>Unduh CSV Kartu Stok</span>
             </a>
@@ -21,9 +21,9 @@
         </div>
     </div>
 
-    <!-- Filter Bar -->
+    <!-- Auto-Filter Bar -->
     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-        <form action="{{ route('inventory.ledger') }}" method="GET" class="flex flex-wrap gap-3 items-center">
+        <form action="{{ route('inventory.ledger') }}" method="GET" data-auto-filter class="flex flex-wrap gap-3 items-center">
             <select name="warehouse_id" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
                 <option value="">Semua Gudang</option>
                 @foreach($warehouses as $wh)
@@ -33,12 +33,16 @@
 
             <select name="entry_type" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
                 <option value="">Semua Jenis Mutasi</option>
-                <option value="IN" {{ request('entry_type') == 'IN' ? 'selected' : '' }}>IN (Penerimaan)</option>
-                <option value="OUT" {{ request('entry_type') == 'OUT' ? 'selected' : '' }}>OUT (Pengeluaran SO)</option>
-                <option value="TRANSFER_OUT" {{ request('entry_type') == 'TRANSFER_OUT' ? 'selected' : '' }}>TRANSFER_OUT (Kirim Gudang)</option>
-                <option value="TRANSFER_IN" {{ request('entry_type') == 'TRANSFER_IN' ? 'selected' : '' }}>TRANSFER_IN (Terima Gudang)</option>
-                <option value="OPNAME_ADJUST_IN" {{ request('entry_type') == 'OPNAME_ADJUST_IN' ? 'selected' : '' }}>OPNAME_ADJUST_IN (Selisih +)</option>
-                <option value="OPNAME_ADJUST_OUT" {{ request('entry_type') == 'OPNAME_ADJUST_OUT' ? 'selected' : '' }}>OPNAME_ADJUST_OUT (Selisih -)</option>
+                @foreach($entryTypes ?? \App\Support\MasterOptions::LEDGER_ENTRY_TYPES as $code => $label)
+                    <option value="{{ $code }}" {{ request('entry_type') == $code ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select>
+
+            <select name="reference_type" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
+                <option value="">Semua Sumber Dokumen</option>
+                @foreach($referenceTypes ?? \App\Support\MasterOptions::LEDGER_REFERENCE_TYPES as $code => $label)
+                    <option value="{{ $code }}" {{ request('reference_type') == $code ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
             </select>
 
             <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari No. Batch / Referensi..." class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 w-52">
@@ -62,6 +66,7 @@
                         <th class="py-3 px-4 text-center">Stok Awal</th>
                         <th class="py-3 px-4 text-center">Stok Akhir</th>
                         <th class="py-3 px-4 text-right">Nilai Total</th>
+                        <th class="py-3 px-4">Petugas / Aktor</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -77,7 +82,7 @@
                             </td>
                             <td class="py-3 px-4 font-mono font-medium">{{ $entry->batch_number }}</td>
                             <td class="py-3 px-4">
-                                @if(str_contains($entry->entry_type, 'IN'))
+                                @if($entry->qty_change > 0 || str_contains($entry->entry_type, 'IN') || str_starts_with($entry->entry_type, 'RETURN_'))
                                     <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{{ $entry->entry_type }}</span>
                                 @else
                                     <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">{{ $entry->entry_type }}</span>
@@ -95,10 +100,13 @@
                             <td class="py-3 px-4 text-right font-mono font-semibold text-slate-800">
                                 Rp {{ number_format($entry->total_cost, 0, ',', '.') }}
                             </td>
+                            <td class="py-3 px-4 text-slate-600 whitespace-nowrap">
+                                {{ $entry->creator?->name ?? 'Sistem' }}
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="py-8 text-center text-slate-400">Belum ada transaksi pada buku besar stok.</td>
+                            <td colspan="11" class="py-8 text-center text-slate-400">Belum ada transaksi pada buku besar stok.</td>
                         </tr>
                     @endforelse
                 </tbody>

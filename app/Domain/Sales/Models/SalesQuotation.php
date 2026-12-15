@@ -77,7 +77,9 @@ class SalesQuotation extends Model
 
     public function isConvertible(): bool
     {
-        return in_array($this->status, ['DRAFT', 'SENT', 'ACCEPTED']) && !$this->converted_sales_order_id;
+        return in_array($this->status, ['DRAFT', 'SENT', 'ACCEPTED'])
+            && !$this->converted_sales_order_id
+            && !$this->isExpired();
     }
 }
 

@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use RuntimeException;
 
 class AuditLog extends Model
 {
@@ -27,6 +28,17 @@ class AuditLog extends Model
         'created_at',
     ];
 
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new RuntimeException('Audit log bersifat permanen (immutable) dan tidak dapat diubah.');
+        });
+
+        static::deleting(function () {
+            throw new RuntimeException('Audit log bersifat permanen (immutable) dan tidak dapat dihapus.');
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -46,4 +58,3 @@ class AuditLog extends Model
         return $this->belongsTo(User::class);
     }
 }
-

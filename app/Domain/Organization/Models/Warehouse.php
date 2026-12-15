@@ -21,6 +21,8 @@ class Warehouse extends Model
         'name',
         'type',
         'address',
+        'pic_name',
+        'pic_phone',
         'is_active',
     ];
 
@@ -36,5 +38,10 @@ class Warehouse extends Model
     public function stocks(): HasMany
     {
         return $this->hasMany(Stock::class, 'warehouse_id');
+    }
+
+    public function productMappings(): HasMany
+    {
+        return $this->hasMany(\App\Domain\Inventory\Models\WarehouseProduct::class, 'warehouse_id');
     }
 }

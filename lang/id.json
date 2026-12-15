@@ -1,0 +1,11 @@
+{
+    "Forbidden": "Akses Ditolak",
+    "Not Found": "Halaman Tidak Ditemukan",
+    "Page Expired": "Sesi Halaman Kedaluwarsa",
+    "Too Many Requests": "Terlalu Banyak Permintaan",
+    "Server Error": "Kendala Server Sementara",
+    "Service Unavailable": "Layanan Sedang Dalam Pemeliharaan",
+    "Unauthorized": "Autentikasi Diperlukan",
+    "Method Not Allowed": "Metode Permintaan Tidak Didukung",
+    "Go Home": "Kembali ke Beranda"
+}

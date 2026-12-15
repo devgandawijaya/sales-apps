@@ -41,7 +41,11 @@
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="document.getElementById('modalImportPrices').classList.remove('hidden')"
+                    class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition">
+                📥 Import Excel Harga
+            </button>
             <a href="{{ route('price-lists.index') }}" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
                 &larr; Kembali
             </a>
@@ -50,6 +54,17 @@
             </a>
         </div>
     </div>
+
+    @if(session('import_errors') && count(session('import_errors')) > 0)
+        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5">
+            <div class="font-bold">Laporan Baris Gagal Import Harga ({{ count(session('import_errors')) }} baris):</div>
+            <ul class="list-disc list-inside space-y-0.5 max-h-40 overflow-y-auto">
+                @foreach(session('import_errors') as $impErr)
+                    <li>{{ $impErr }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     <!-- Form Tambah / Update Harga Item Produk -->
     <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
@@ -63,7 +78,7 @@
         <form action="{{ route('price-lists.items.store', $priceList->id) }}" method="POST" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             @csrf
 
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-3">
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Produk <span class="text-rose-500">*</span></label>
                 <select name="product_id" id="select-product" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
                     <option value="">-- Pilih Produk Katalog --</option>
@@ -75,23 +90,35 @@
                 </select>
             </div>
 
-            <div class="sm:col-span-3">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan Jual (UOM) <span class="text-rose-500">*</span></label>
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan (UOM) <span class="text-rose-500">*</span></label>
                 <select name="product_unit_id" id="select-unit" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
                     <option value="">-- Pilih Satuan --</option>
                 </select>
             </div>
 
-            <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Min. Pembelian <span class="text-rose-500">*</span></label>
+            <div class="sm:col-span-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Min Qty *</label>
                 <input type="number" name="min_quantity" value="1" min="1" required
-                       class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                       class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
             </div>
 
             <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Jual (Rp) <span class="text-rose-500">*</span></label>
-                <input type="number" step="0.01" name="unit_price" required placeholder="Contoh: 125000"
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Dasar (Rp) *</label>
+                <input type="number" step="any" min="0" name="unit_price" required placeholder="125000"
                        class="w-full px-3 py-2 text-xs font-semibold text-slate-900 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+
+            <div class="sm:col-span-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk. %</label>
+                <input type="number" step="0.01" min="0" max="100" name="discount_percent" value="0"
+                       class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Disk. Nominal (Rp)</label>
+                <input type="number" step="any" min="0" name="discount_nominal" value="0"
+                       class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
             </div>
 
             <div class="sm:col-span-1">
@@ -110,8 +137,8 @@
                 <p class="text-xs text-slate-500">Harga per satuan barang yang berlaku saat pembuatan penawaran atau pesanan penjualan.</p>
             </div>
 
-            <form method="GET" action="{{ route('price-lists.show', $priceList->id) }}" class="flex items-center gap-2">
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama atau SKU..."
+            <form method="GET" action="{{ route('price-lists.show', $priceList->id) }}" data-auto-filter class="flex items-center gap-2">
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Ketik otomatis cari nama atau SKU..."
                        class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 <button type="submit" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition">
                     Cari
@@ -133,7 +160,8 @@
                         <th class="py-3.5 px-6">Kategori</th>
                         <th class="py-3.5 px-6">Satuan Jual (UOM)</th>
                         <th class="py-3.5 px-6 text-center">Min. Qty</th>
-                        <th class="py-3.5 px-6 text-right">Harga Jual Satuan</th>
+                        <th class="py-3.5 px-6 text-right">Harga Dasar & Diskon</th>
+                        <th class="py-3.5 px-6 text-right">Harga Net Efektif</th>
                         <th class="py-3.5 px-6 text-center">Aksi</th>
                     </tr>
                 </thead>
@@ -160,8 +188,22 @@
                         <td class="py-4 px-6 text-center font-semibold text-slate-700">
                             &ge; {{ $it->min_quantity }}
                         </td>
+                        @php
+                            $baseP = (float) $it->unit_price;
+                            $dPct = (float) ($it->discount_percent ?? 0);
+                            $dNom = (float) ($it->discount_nominal ?? 0);
+                            $netP = max(0, round(($baseP * (1 - $dPct / 100)) - $dNom, 2));
+                        @endphp
+                        <td class="py-4 px-6 text-right whitespace-nowrap">
+                            <span class="font-semibold text-slate-700 block">Rp {{ number_format($baseP, 0, ',', '.') }}</span>
+                            @if($dPct > 0 || $dNom > 0)
+                                <span class="text-[10px] font-bold text-emerald-700">
+                                    Disk: {{ $dPct > 0 ? $dPct . '%' : '' }}{{ ($dPct > 0 && $dNom > 0) ? ' + ' : '' }}{{ $dNom > 0 ? 'Rp ' . number_format($dNom, 0, ',', '.') : '' }}
+                                </span>
+                            @endif
+                        </td>
                         <td class="py-4 px-6 text-right font-extrabold text-blue-600 text-sm whitespace-nowrap">
-                            Rp {{ number_format($it->unit_price, 0, ',', '.') }}
+                            Rp {{ number_format($netP, 0, ',', '.') }}
                         </td>
                         <td class="py-4 px-6 text-center">
                             <form action="{{ route('price-lists.items.destroy', [$priceList->id, $it->id]) }}" method="POST" class="inline"
@@ -176,7 +218,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="py-12 text-center text-slate-500">
+                        <td colspan="8" class="py-12 text-center text-slate-500">
                             Belum ada item harga terdaftar pada daftar harga ini. Silakan gunakan formulir di atas untuk menambahkan.
                         </td>
                     </tr>
@@ -192,6 +234,41 @@
         @endif
     </div>
 
+</div>
+
+<!-- Modal Import Excel Harga -->
+<div id="modalImportPrices" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="text-base font-extrabold text-slate-900">Import Massal Harga & Diskon ({{ $priceList->code }})</h3>
+                <p class="text-[11px] text-slate-500">Upsert harga per SKU, satuan UOM, min qty, dan diskon bertingkat.</p>
+            </div>
+            <button type="button" onclick="document.getElementById('modalImportPrices').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">✕</button>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex items-center justify-between gap-3">
+            <div>
+                <span class="font-bold block">1. Unduh Template Resmi (.xlsx)</span>
+                <span class="text-[11px] text-blue-700">Kolom: sku, unit_name, min_quantity, unit_price, discount_percent, discount_nominal</span>
+            </div>
+            <a href="{{ route('price-lists.items.import.template', $priceList->id) }}" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] whitespace-nowrap">
+                Unduh .xlsx
+            </a>
+        </div>
+
+        <form action="{{ route('price-lists.items.import', $priceList->id) }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">2. Unggah Berkas Excel (.xlsx) atau CSV (.csv) *</label>
+                <input type="file" name="import_file" accept=".xlsx,.csv" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="document.getElementById('modalImportPrices').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">Batal</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md">Proses Import</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <script>

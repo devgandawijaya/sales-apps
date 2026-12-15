@@ -75,9 +75,32 @@
     <!-- Grid Detail & Multi-Satuan UOM -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <!-- Informasi Spesifikasi -->
+        <!-- Informasi Spesifikasi & Foto -->
         <div class="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4">
-            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">Spesifikasi Fisik Barang</h3>
+            <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">Visual & Spesifikasi Fisik Barang</h3>
+
+            <div class="flex items-start gap-4">
+                @if($product->thumbnail_url)
+                    <img src="{{ $product->thumbnail_url }}" alt="{{ $product->name }}" class="w-24 h-24 rounded-2xl object-cover border border-slate-200 shadow-sm shrink-0">
+                @else
+                    <div class="w-24 h-24 rounded-2xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-400 shrink-0">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <span class="text-[9px] font-semibold mt-1">Belum Ada Foto</span>
+                    </div>
+                @endif
+                <div class="flex-1 flex flex-wrap gap-2">
+                    @foreach($product->images as $img)
+                        <div class="relative group w-14 h-14 rounded-lg overflow-hidden border border-slate-200">
+                            <img src="{{ str_starts_with($img->image_path, 'http') || str_starts_with($img->image_path, '/') ? $img->image_path : '/storage/' . ltrim($img->image_path, '/') }}" alt="Galeri" class="w-full h-full object-cover">
+                            <form action="{{ route('products.images.destroy', [$product->id, $img->id]) }}" method="POST" class="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 transition">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" title="Hapus Foto" class="w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] flex items-center justify-center">✕</button>
+                            </form>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
 
             <div class="space-y-3 text-xs">
                 <div class="flex justify-between py-1.5 border-b border-slate-50">

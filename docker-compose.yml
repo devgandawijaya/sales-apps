@@ -12,6 +12,8 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      - ./docker/php/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
+      - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
     environment:
       - APP_ENV=${APP_ENV:-local}
       - APP_DEBUG=${APP_DEBUG:-true}
@@ -96,6 +98,8 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      - ./docker/php/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
+      - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
     depends_on:
       - app
       - db
@@ -117,6 +121,8 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      - ./docker/php/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
+      - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
     depends_on:
       - app
       - db

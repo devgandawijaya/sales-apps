@@ -7,9 +7,11 @@ use App\Domain\Customer\Models\ModernTradeAgreement;
 use App\Domain\Organization\Models\Branch;
 use App\Domain\Pricing\Models\PriceList;
 use App\Domain\Tenant\TenantContext;
+use App\Support\MasterOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
@@ -60,30 +62,59 @@ class CustomerController extends Controller
 
     public function store(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
+        $request->merge([
+            'sub_channel' => strtoupper(trim((string) $request->input('sub_channel', ''))),
+        ]);
+
+        $branchRule = $tenantId
+            ? ['required', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:branches,id'];
+        $priceListRule = $tenantId
+            ? ['nullable', Rule::exists('price_lists', 'id')->where('tenant_id', $tenantId)]
+            : ['nullable', 'exists:price_lists,id'];
+
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'channel' => 'required|in:GT,MT',
-            'sub_channel' => 'required|string|max:50',
-            'branch_id' => 'required|exists:branches,id',
+            'sub_channel' => ['required', 'string', 'max:50', Rule::in(MasterOptions::allSubChannelCodes())],
+            'branch_id' => $branchRule,
             'owner_name' => 'nullable|string|max:100',
             'tax_id_npwp' => 'nullable|string|max:50',
             'nik' => 'nullable|string|max:20',
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|email|max:100',
-            'address' => 'required|string',
+            'address' => 'required|string|max:500',
             'city' => 'required|string|max:100',
             'credit_limit' => 'required|numeric|min:0',
-            'term_of_payment' => 'required|integer|min:0',
-            'payment_type' => 'required|in:CASH,CREDIT,GIRO',
-            'price_list_id' => 'nullable|exists:price_lists,id',
+            'term_of_payment' => 'required|integer|min:0|max:180',
+            'payment_type' => 'required|in:CASH,COD,CREDIT,GIRO',
+            'price_list_id' => $priceListRule,
             'listing_fee' => 'nullable|numeric|min:0',
             'slotting_fee' => 'nullable|numeric|min:0',
             'target_rebate_percent' => 'nullable|numeric|min:0|max:100',
         ]);
 
+        // Ensure CASH/COD customers always have 0-day payment term
+        if (in_array($validated['payment_type'], ['CASH', 'COD'])) {
+            $validated['term_of_payment'] = 0;
+        }
+
         $prefix = 'CUST-' . $validated['channel'] . '-' . date('ym') . '-';
-        $count = Customer::withoutGlobalScopes()->where('code', 'like', $prefix . '%')->count() + 1;
-        $code = $prefix . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
+        $latestCode = Customer::withoutGlobalScopes()
+            ->where('code', 'like', $prefix . '%')
+            ->orderByDesc('id')
+            ->value('code');
+        $nextSeq = 1;
+        if ($latestCode) {
+            $parts = explode('-', $latestCode);
+            $nextSeq = ((int) end($parts)) + 1;
+        }
+        do {
+            $code = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $exists = Customer::withoutGlobalScopes()->where('code', $code)->exists();
+            $nextSeq++;
+        } while ($exists);
 
         DB::transaction(function () use ($validated, $code) {
             $customer = Customer::create([
@@ -152,28 +183,48 @@ class CustomerController extends Controller
     public function update(Request $request, $id)
     {
         $customer = Customer::findOrFail($id);
+        $tenantId = TenantContext::getTenantId();
+        $request->merge([
+            'sub_channel' => strtoupper(trim((string) $request->input('sub_channel', ''))),
+        ]);
+
+        $allowedSubChannels = array_values(array_unique(array_merge(
+            MasterOptions::allSubChannelCodes(),
+            [strtoupper((string) $customer->sub_channel)]
+        )));
+
+        $branchRule = $tenantId
+            ? ['required', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:branches,id'];
+        $priceListRule = $tenantId
+            ? ['nullable', Rule::exists('price_lists', 'id')->where('tenant_id', $tenantId)]
+            : ['nullable', 'exists:price_lists,id'];
 
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'channel' => 'required|in:GT,MT',
-            'sub_channel' => 'required|string|max:50',
-            'branch_id' => 'required|exists:branches,id',
+            'sub_channel' => ['required', 'string', 'max:50', Rule::in($allowedSubChannels)],
+            'branch_id' => $branchRule,
             'owner_name' => 'nullable|string|max:100',
             'tax_id_npwp' => 'nullable|string|max:50',
             'nik' => 'nullable|string|max:20',
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|email|max:100',
-            'address' => 'required|string',
+            'address' => 'required|string|max:500',
             'city' => 'required|string|max:100',
             'credit_limit' => 'required|numeric|min:0',
-            'term_of_payment' => 'required|integer|min:0',
-            'payment_type' => 'required|in:CASH,CREDIT,GIRO',
-            'price_list_id' => 'nullable|exists:price_lists,id',
+            'term_of_payment' => 'required|integer|min:0|max:180',
+            'payment_type' => 'required|in:CASH,COD,CREDIT,GIRO',
+            'price_list_id' => $priceListRule,
             'is_active' => 'required|boolean',
             'listing_fee' => 'nullable|numeric|min:0',
             'slotting_fee' => 'nullable|numeric|min:0',
             'target_rebate_percent' => 'nullable|numeric|min:0|max:100',
         ]);
+
+        if (in_array($validated['payment_type'], ['CASH', 'COD'])) {
+            $validated['term_of_payment'] = 0;
+        }
 
         DB::transaction(function () use ($customer, $validated) {
             $customer->update([
@@ -191,24 +242,27 @@ class CustomerController extends Controller
                 'credit_limit' => $validated['credit_limit'],
                 'term_of_payment' => $validated['term_of_payment'],
                 'payment_type' => $validated['payment_type'],
-                'price_list_id' => $validated['price_list_id'] ?? null,
+                'price_list_id' => array_key_exists('price_list_id', $validated) ? $validated['price_list_id'] : $customer->price_list_id,
                 'is_active' => $validated['is_active'],
             ]);
 
             if ($validated['channel'] === 'MT') {
+                $existingMta = $customer->modernTradeAgreement;
                 ModernTradeAgreement::updateOrCreate(
                     ['customer_id' => $customer->id],
                     [
-                        'contract_number' => $customer->modernTradeAgreement?->contract_number ?? ('MTA-' . date('Ym') . '-' . strtoupper(Str::random(5))),
-                        'start_date' => now()->startOfYear(),
-                        'end_date' => now()->endOfYear(),
-                        'listing_fee_total' => $validated['listing_fee'] ?? 0,
-                        'slotting_fee_total' => $validated['slotting_fee'] ?? 0,
-                        'off_invoice_rebate_rate' => $validated['target_rebate_percent'] ?? 0,
+                        'contract_number' => $existingMta?->contract_number ?? ('MTA-' . date('Ym') . '-' . strtoupper(Str::random(5))),
+                        'start_date' => $existingMta?->start_date ?? now()->startOfYear(),
+                        'end_date' => $existingMta?->end_date ?? now()->endOfYear(),
+                        'listing_fee_total' => $validated['listing_fee'] ?? ($existingMta?->listing_fee_total ?? 0),
+                        'slotting_fee_total' => $validated['slotting_fee'] ?? ($existingMta?->slotting_fee_total ?? 0),
+                        'off_invoice_rebate_rate' => $validated['target_rebate_percent'] ?? ($existingMta?->off_invoice_rebate_rate ?? 0),
                         'payment_terms_days' => $validated['term_of_payment'],
                         'status' => 'ACTIVE',
                     ]
                 );
+            } elseif ($customer->modernTradeAgreement) {
+                $customer->modernTradeAgreement->update(['status' => 'INACTIVE']);
             }
         });
 
@@ -219,10 +273,13 @@ class CustomerController extends Controller
     {
         $customer = Customer::findOrFail($id);
 
-        $hasOrders = $customer->salesOrders()->count() > 0;
-        $hasInvoices = $customer->invoices()->count() > 0;
+        $hasOrders = $customer->salesOrders()->exists();
+        $hasInvoices = $customer->invoices()->exists();
+        $hasPayments = $customer->payments()->exists();
+        $hasQuotations = DB::table('sales_quotations')->where('customer_id', $customer->id)->exists();
+        $hasReturns = DB::table('sales_returns')->where('customer_id', $customer->id)->exists();
 
-        if ($hasOrders || $hasInvoices || $customer->current_credit_used > 0) {
+        if ($hasOrders || $hasInvoices || $hasPayments || $hasQuotations || $hasReturns || $customer->current_credit_used > 0) {
             $customer->update(['is_active' => false]);
             return redirect()->route('customers.index')->with('info', "Pelanggan {$customer->name} memiliki riwayat transaksi, sehingga statusnya diubah menjadi tidak aktif.");
         }

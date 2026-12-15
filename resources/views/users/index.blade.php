@@ -123,15 +123,32 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="py-3.5 px-4 text-right">
-                                <form action="{{ route('users.toggle-status', $user->id) }}" method="POST">
-                                    @csrf
-                                    <button type="submit" 
-                                            class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition
-                                            {{ $user->is_active ? 'bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' }}">
-                                        {{ $user->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    @php
+                                        $editPayload = [
+                                            'id' => $user->id,
+                                            'name' => $user->name,
+                                            'email' => $user->email,
+                                            'phone' => $user->phone,
+                                            'branch_id' => $user->branch_id,
+                                            'channel_assignment' => $user->channel_assignment,
+                                            'role_id' => $user->roles->first()?->id,
+                                        ];
+                                    @endphp
+                                    <button type="button" onclick="openEditUserModal(@json($editPayload))"
+                                            class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 transition">
+                                        Ubah
                                     </button>
-                                </form>
+                                    <form action="{{ route('users.toggle-status', $user->id) }}" method="POST" class="inline">
+                                        @csrf
+                                        <button type="submit" 
+                                                class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition
+                                                {{ $user->is_active ? 'bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' }}">
+                                            {{ $user->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -167,12 +184,12 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Nama Lengkap *</label>
-                    <input type="text" name="name" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                    <input type="text" name="name" value="{{ old('name') }}" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Email Login *</label>
-                    <input type="email" name="email" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                    <input type="email" name="email" value="{{ old('email') }}" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
                 </div>
 
                 <div>
@@ -182,50 +199,57 @@
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Nomor Telepon / WhatsApp</label>
-                    <input type="text" name="phone" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                    <input type="tel" name="phone" value="{{ old('phone') }}" placeholder="0812xxxxxxxx" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
                 </div>
 
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Jabatan Fungsional *</label>
-                    <select name="role_title" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                        <option value="BRANCH_MANAGER">Branch Manager</option>
-                        <option value="SALES_ADMIN">Sales Admin</option>
-                        <option value="KAM_MT">KAM Modern Trade</option>
-                        <option value="SALESMAN_GT">Salesman GT (TO/Kanvas)</option>
-                        <option value="WAREHOUSE_KEEPER">Warehouse Keeper</option>
-                        <option value="FINANCE">Finance & Billing</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Profil Hak Akses</label>
-                    <select name="role_id" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                        <option value="">Gunakan Default Fungsional</option>
+                    <label class="block font-bold text-slate-700 mb-1">Profil Hak Akses (Role RBAC) *</label>
+                    <select name="role_id" id="userRoleSelect" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <option value="">-- Pilih Peran & Hak Akses --</option>
                         @foreach($roles as $r)
-                            <option value="{{ $r->id }}">{{ $r->name }}</option>
+                            <option value="{{ $r->id }}" data-title="{{ strtoupper(str_replace('-', '_', $r->slug)) }}" {{ old('role_id') == $r->id ? 'selected' : '' }}>{{ $r->name }}</option>
                         @endforeach
                     </select>
                 </div>
 
                 <div>
+                    <label class="block font-bold text-slate-700 mb-1">Jabatan Fungsional (Otomatis dari Peran)</label>
+                    <input type="text" name="role_title" id="userRoleTitleInput" value="{{ old('role_title') }}" readonly placeholder="Terisi otomatis sesuai peran"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 font-mono focus:outline-none">
+                </div>
+
+                <div>
                     <label class="block font-bold text-slate-700 mb-1">Penempatan Cabang</label>
-                    <select name="branch_id" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                    <select name="branch_id" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                         <option value="">Head Office (Pusat)</option>
                         @foreach($branches as $b)
-                            <option value="{{ $b->id }}">{{ $b->name }} ({{ $b->city }})</option>
+                            <option value="{{ $b->id }}" {{ old('branch_id') == $b->id ? 'selected' : '' }}>{{ $b->name }} ({{ $b->city }})</option>
                         @endforeach
                     </select>
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Penugasan Kanal Pasar *</label>
-                    <select name="channel_assignment" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                        <option value="ALL">Semua Kanal (ALL)</option>
-                        <option value="GT">General Trade (GT)</option>
-                        <option value="MT">Modern Trade (MT)</option>
+                    <select name="channel_assignment" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <option value="ALL" {{ old('channel_assignment', 'ALL') === 'ALL' ? 'selected' : '' }}>Semua Kanal (ALL)</option>
+                        <option value="GT" {{ old('channel_assignment') === 'GT' ? 'selected' : '' }}>General Trade (GT)</option>
+                        <option value="MT" {{ old('channel_assignment') === 'MT' ? 'selected' : '' }}>Modern Trade (MT)</option>
                     </select>
                 </div>
             </div>
+            <script>
+            (function () {
+                const roleSel = document.getElementById('userRoleSelect');
+                const titleInput = document.getElementById('userRoleTitleInput');
+                if (!roleSel || !titleInput) return;
+                function syncRoleTitle() {
+                    const opt = roleSel.options[roleSel.selectedIndex];
+                    titleInput.value = (opt && opt.dataset.title) ? opt.dataset.title : '';
+                }
+                roleSel.addEventListener('change', syncRoleTitle);
+                syncRoleTitle();
+            })();
+            </script>
 
             <div class="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
                 <button type="button" onclick="document.getElementById('modalAddUser').classList.add('hidden')"
@@ -240,5 +264,80 @@
         </form>
     </div>
 </div>
+
+<!-- Modal Edit User -->
+<div id="modalEditUser" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-base font-extrabold text-slate-900">Ubah Profil & Hak Akses Pengguna</h3>
+            <button type="button" onclick="document.getElementById('modalEditUser').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">✕</button>
+        </div>
+
+        <form id="formEditUser" method="POST" class="space-y-4">
+            @csrf
+            @method('PUT')
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nama Lengkap *</label>
+                    <input type="text" name="name" id="editUserName" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Email Login *</label>
+                    <input type="email" name="email" id="editUserEmail" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Reset Kata Sandi (Opsional)</label>
+                    <input type="password" name="password" minlength="8" placeholder="Kosongkan jika tidak diubah" class="w-full px-3.5 py-2 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nomor Telepon</label>
+                    <input type="tel" name="phone" id="editUserPhone" class="w-full px-3.5 py-2 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Profil Hak Akses (Role RBAC) *</label>
+                    <select name="role_id" id="editUserRole" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white">
+                        @foreach($roles as $r)
+                            <option value="{{ $r->id }}">{{ $r->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Penempatan Cabang</label>
+                    <select name="branch_id" id="editUserBranch" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white">
+                        <option value="">Head Office (Pusat)</option>
+                        @foreach($branches as $b)
+                            <option value="{{ $b->id }}">{{ $b->name }} ({{ $b->city }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Penugasan Kanal Pasar *</label>
+                    <select name="channel_assignment" id="editUserChannel" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white">
+                        <option value="ALL">Semua Kanal (ALL)</option>
+                        <option value="GT">General Trade (GT)</option>
+                        <option value="MT">Modern Trade (MT)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button type="button" onclick="document.getElementById('modalEditUser').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs">Batal</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md">Perbarui Pengguna</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openEditUserModal(u) {
+    document.getElementById('formEditUser').action = '/users/' + u.id;
+    document.getElementById('editUserName').value = u.name || '';
+    document.getElementById('editUserEmail').value = u.email || '';
+    document.getElementById('editUserPhone').value = u.phone || '';
+    document.getElementById('editUserBranch').value = u.branch_id || '';
+    document.getElementById('editUserChannel').value = u.channel_assignment || 'ALL';
+    if (u.role_id) document.getElementById('editUserRole').value = u.role_id;
+    document.getElementById('modalEditUser').classList.remove('hidden');
+}
+</script>
 @endsection
 

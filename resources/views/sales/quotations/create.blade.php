@@ -91,21 +91,43 @@
                 <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs items-end">
                     <div class="sm:col-span-4">
                         <label class="block font-bold text-slate-700 mb-1">Pilih Produk *</label>
-                        <select name="items[0][product_id]" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                            @foreach($products as $p)
+                        <select name="items[0][product_id]" id="quotationProductSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                            @forelse($products as $p)
                                 <option value="{{ $p->id }}">{{ $p->sku }} - {{ $p->name }}</option>
-                            @endforeach
+                            @empty
+                                <option value="" disabled selected>Belum ada produk aktif di katalog</option>
+                            @endforelse
                         </select>
                     </div>
 
                     <div class="sm:col-span-2">
-                        <label class="block font-bold text-slate-700 mb-1">Satuan UOM *</label>
-                        <select name="items[0][product_unit_id]" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                            @foreach($products->first()->units as $u)
+                        <label class="block font-bold text-slate-700 mb-1">Satuan *</label>
+                        <select name="items[0][product_unit_id]" id="quotationUnitSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                            @foreach($products->first()?->units ?? [] as $u)
                                 <option value="{{ $u->id }}">{{ $u->unit_name }} (x{{ $u->conversion_factor }})</option>
                             @endforeach
                         </select>
                     </div>
+
+                    <script>
+                    (function () {
+                        const productUnitsMap = @json($products->mapWithKeys(fn($p) => [$p->id => $p->units->map(fn($u) => ['id' => $u->id, 'label' => $u->unit_name . ' (x' . $u->conversion_factor . ')'])->values()]));
+                        const prodSelect = document.getElementById('quotationProductSelect');
+                        const unitSelect = document.getElementById('quotationUnitSelect');
+                        if (prodSelect && unitSelect) {
+                            prodSelect.addEventListener('change', function () {
+                                const units = productUnitsMap[this.value] || [];
+                                unitSelect.innerHTML = '';
+                                units.forEach(function (u) {
+                                    const opt = document.createElement('option');
+                                    opt.value = u.id;
+                                    opt.textContent = u.label;
+                                    unitSelect.appendChild(opt);
+                                });
+                            });
+                        }
+                    })();
+                    </script>
 
                     <div class="sm:col-span-2">
                         <label class="block font-bold text-slate-700 mb-1">Jumlah Qty *</label>

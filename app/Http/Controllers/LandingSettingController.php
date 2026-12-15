@@ -2,13 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Security\Services\AuditLoggerService;
 use App\Models\LandingSetting;
 use App\Models\LandingSlide;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class LandingSettingController extends Controller
 {
+    public const CACHE_KEY_SLIDES = 'public:landing:slides';
+    public const CACHE_KEY_SETTINGS = 'public:landing:settings';
+
     /**
      * Display a listing of landing page slides & content settings.
      */
@@ -21,7 +30,7 @@ class LandingSettingController extends Controller
     }
 
     /**
-     * Store a newly created slide.
+     * Store a newly created slide with URL XSS validation, audit logging & public cache invalidation.
      */
     public function storeSlide(Request $request)
     {
@@ -37,6 +46,9 @@ class LandingSettingController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
+        $this->assertSafeUrl($validated['image_url'] ?? null, 'image_url', allowAnchor: false);
+        $this->assertSafeUrl($validated['cta_link'] ?? null, 'cta_link', allowAnchor: true);
+
         $imageUrl = $validated['image_url'] ?? null;
 
         if ($request->hasFile('image_file')) {
@@ -50,16 +62,25 @@ class LandingSettingController extends Controller
 
         $highestOrder = LandingSlide::max('sort_order') ?? 0;
 
-        LandingSlide::create([
-            'title' => $validated['title'],
+        $slide = LandingSlide::create([
+            'title' => trim($validated['title']),
             'subtitle' => $validated['subtitle'] ?? null,
             'badge_text' => $validated['badge_text'] ?? null,
             'image_url' => $imageUrl,
             'cta_text' => $validated['cta_text'] ?? null,
             'cta_link' => $validated['cta_link'] ?? '#fitur',
             'sort_order' => isset($validated['sort_order']) ? (int) $validated['sort_order'] : ($highestOrder + 1),
-            'is_active' => $request->boolean('is_active', true),
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
         ]);
+
+        self::clearPublicCache();
+
+        AuditLoggerService::log(
+            action: 'LANDING_SLIDE_CREATED',
+            entityType: 'LandingSlide',
+            entityId: (string) $slide->id,
+            newValues: ['title' => $slide->title, 'sort_order' => $slide->sort_order, 'is_active' => $slide->is_active]
+        );
 
         return redirect()->route('landing-settings.index')->with('success', 'Slide gambar berhasil ditambahkan ke halaman landing.');
     }
@@ -83,7 +104,10 @@ class LandingSettingController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $imageUrl = $validated['image_url'] ?? $slide->image_url;
+        $this->assertSafeUrl($validated['image_url'] ?? null, 'image_url', allowAnchor: false);
+        $this->assertSafeUrl($validated['cta_link'] ?? null, 'cta_link', allowAnchor: true);
+
+        $imageUrl = !empty($validated['image_url']) ? trim($validated['image_url']) : $slide->image_url;
 
         if ($request->hasFile('image_file')) {
             $path = $request->file('image_file')->store('slides', 'public');
@@ -91,15 +115,24 @@ class LandingSettingController extends Controller
         }
 
         $slide->update([
-            'title' => $validated['title'],
+            'title' => trim($validated['title']),
             'subtitle' => $validated['subtitle'] ?? null,
             'badge_text' => $validated['badge_text'] ?? null,
             'image_url' => $imageUrl,
             'cta_text' => $validated['cta_text'] ?? null,
             'cta_link' => $validated['cta_link'] ?? '#fitur',
             'sort_order' => isset($validated['sort_order']) ? (int) $validated['sort_order'] : $slide->sort_order,
-            'is_active' => $request->boolean('is_active', true),
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : false,
         ]);
+
+        self::clearPublicCache();
+
+        AuditLoggerService::log(
+            action: 'LANDING_SLIDE_UPDATED',
+            entityType: 'LandingSlide',
+            entityId: (string) $slide->id,
+            newValues: ['title' => $slide->title, 'sort_order' => $slide->sort_order, 'is_active' => $slide->is_active]
+        );
 
         return redirect()->route('landing-settings.index')->with('success', "Slide '{$slide->title}' berhasil diperbarui.");
     }
@@ -112,6 +145,15 @@ class LandingSettingController extends Controller
         $slide = LandingSlide::findOrFail($id);
         $slide->update(['is_active' => !$slide->is_active]);
 
+        self::clearPublicCache();
+
+        AuditLoggerService::log(
+            action: 'LANDING_SLIDE_TOGGLED',
+            entityType: 'LandingSlide',
+            entityId: (string) $slide->id,
+            newValues: ['title' => $slide->title, 'is_active' => $slide->is_active]
+        );
+
         $statusText = $slide->is_active ? 'diaktifkan' : 'dinonaktifkan';
         return redirect()->route('landing-settings.index')->with('success', "Slide '{$slide->title}' berhasil {$statusText}.");
     }
@@ -123,13 +165,27 @@ class LandingSettingController extends Controller
     {
         $slide = LandingSlide::findOrFail($id);
         $title = $slide->title;
+        $slideId = (string) $slide->id;
+
+        if ($slide->image_url && str_starts_with($slide->image_url, '/storage/slides/')) {
+            Storage::disk('public')->delete(str_replace('/storage/', '', $slide->image_url));
+        }
         $slide->delete();
+
+        self::clearPublicCache();
+
+        AuditLoggerService::log(
+            action: 'LANDING_SLIDE_DELETED',
+            entityType: 'LandingSlide',
+            entityId: $slideId,
+            newValues: ['title' => $title]
+        );
 
         return redirect()->route('landing-settings.index')->with('success', "Slide '{$title}' berhasil dihapus.");
     }
 
     /**
-     * Update landing page hero content and stats.
+     * Update landing page hero content and stats atomically with cache invalidation.
      */
     public function updateContent(Request $request)
     {
@@ -150,11 +206,59 @@ class LandingSettingController extends Controller
             'stats_desc_3' => 'nullable|string|max:100',
         ]);
 
-        foreach ($validated as $key => $value) {
-            LandingSetting::set($key, $value);
+        DB::transaction(function () use ($validated) {
+            foreach ($validated as $key => $value) {
+                LandingSetting::set($key, $value);
+            }
+        });
+
+        self::clearPublicCache();
+
+        AuditLoggerService::log(
+            action: 'LANDING_CONTENT_UPDATED',
+            entityType: 'LandingSetting',
+            entityId: 'hero',
+            newValues: ['hero_title' => $validated['hero_title']]
+        );
+
+        return redirect()->route('landing-settings.index')->with('success', 'Konten teks halaman beranda berhasil disimpan dan cache publik telah diperbarui.');
+    }
+
+    /**
+     * Clear public landing page caches safely without failing when cache backend is degraded.
+     */
+    public static function clearPublicCache(): void
+    {
+        try {
+            Cache::forget(self::CACHE_KEY_SLIDES);
+            Cache::forget(self::CACHE_KEY_SETTINGS);
+        } catch (Throwable $e) {
+            Log::warning('Failed to clear public landing cache: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Reject unsafe URL protocols (javascript:, data:, vbscript:) to prevent stored XSS on public landing page.
+     */
+    protected function assertSafeUrl(?string $url, string $field, bool $allowAnchor): void
+    {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return;
         }
 
-        return redirect()->route('landing-settings.index')->with('success', 'Konten teks halaman beranda berhasil disimpan.');
+        if ($allowAnchor && str_starts_with($url, '#')) {
+            return;
+        }
+
+        $isSafePrefix = str_starts_with($url, 'https://')
+            || str_starts_with($url, 'http://')
+            || str_starts_with($url, '/');
+
+        if (!$isSafePrefix || preg_match('/^(javascript|vbscript|data):/i', $url)) {
+            throw ValidationException::withMessages([
+                $field => 'Tautan harus menggunakan protokol aman (https://, http://, atau path lokal diawali /).',
+            ]);
+        }
     }
 }
-

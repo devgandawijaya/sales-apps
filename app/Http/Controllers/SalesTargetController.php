@@ -21,7 +21,15 @@ class SalesTargetController extends Controller
      */
     public function index(Request $request)
     {
-        $periodDate = $request->input('period_date', Carbon::now()->startOfMonth()->toDateString());
+        try {
+            $rawDate = $request->input('period_date');
+            $periodDate = $rawDate
+                ? Carbon::parse($rawDate)->startOfMonth()->toDateString()
+                : Carbon::now()->startOfMonth()->toDateString();
+        } catch (\Throwable $e) {
+            $periodDate = Carbon::now()->startOfMonth()->toDateString();
+        }
+
         $performance = $this->performanceService->getMonthlyPerformance($periodDate);
 
         $salesmen = User::whereIn('role_title', ['SALESMAN_GT', 'KAM_MT', 'SALES_ADMIN'])
@@ -41,25 +49,37 @@ class SalesTargetController extends Controller
      */
     public function store(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
         $validated = $request->validate([
-            'user_id' => 'required|exists:users,id',
-            'branch_id' => 'nullable|exists:branches,id',
-            'period_date' => 'required|date',
+            'user_id' => $tenantId
+                ? ['required', \Illuminate\Validation\Rule::exists('users', 'id')->where('tenant_id', $tenantId)]
+                : ['required', 'exists:users,id'],
+            'branch_id' => $tenantId
+                ? ['nullable', \Illuminate\Validation\Rule::exists('branches', 'id')->where('tenant_id', $tenantId)]
+                : ['nullable', 'exists:branches,id'],
+            'period_date' => 'required|string',
             'target_omset' => 'required|numeric|min:0',
             'target_new_customers' => 'nullable|integer|min:0',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:500',
         ]);
 
-        $periodDate = Carbon::parse($validated['period_date'])->startOfMonth()->toDateString();
+        // Accept both YYYY-MM (month picker) and YYYY-MM-DD
+        $rawPeriod = trim($validated['period_date']);
+        $periodDate = preg_match('/^\d{4}-\d{2}$/', $rawPeriod)
+            ? Carbon::createFromFormat('Y-m', $rawPeriod)->startOfMonth()->toDateString()
+            : Carbon::parse($rawPeriod)->startOfMonth()->toDateString();
+
+        $salesman = User::find($validated['user_id']);
+        $branchId = $validated['branch_id'] ?? $salesman?->branch_id;
 
         SalesTarget::updateOrCreate(
             [
-                'tenant_id' => TenantContext::getTenantId(),
+                'tenant_id' => $tenantId,
                 'user_id' => $validated['user_id'],
                 'period_date' => $periodDate,
             ],
             [
-                'branch_id' => $validated['branch_id'] ?? null,
+                'branch_id' => $branchId,
                 'period_type' => 'MONTHLY',
                 'target_omset' => $validated['target_omset'],
                 'target_new_customers' => $validated['target_new_customers'] ?? 0,

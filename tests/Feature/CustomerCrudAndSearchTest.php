@@ -124,6 +124,7 @@ class CustomerCrudAndSearchTest extends TestCase
         ]);
 
         $pl = DB::table('price_lists')->insertGetId([
+            'tenant_id' => $this->tenant->id,
             'code' => 'PL-GT-DEFAULT',
             'name' => 'Default GT Price List',
             'channel_type' => 'GT',

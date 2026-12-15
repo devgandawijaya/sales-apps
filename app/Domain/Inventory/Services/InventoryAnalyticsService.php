@@ -13,8 +13,12 @@ class InventoryAnalyticsService
     /**
      * Get batches approaching expiration within a given day threshold.
      */
-    public function getNearExpiryStock(int $daysThreshold = 90, ?int $warehouseId = null): Collection
-    {
+    public function getNearExpiryStock(
+        int $daysThreshold = 90,
+        ?int $warehouseId = null,
+        ?string $severityFilter = null,
+        ?string $search = null
+    ): Collection {
         $tenantId = TenantContext::getTenantId();
         $cutoffDate = Carbon::today()->addDays($daysThreshold)->toDateString();
 
@@ -31,24 +35,39 @@ class InventoryAnalyticsService
             $query->where('tenant_id', $tenantId);
         }
 
+        if ($search !== null && trim($search) !== '') {
+            $like = '%' . strtolower(trim($search)) . '%';
+            $query->where(function ($q) use ($like) {
+                $q->whereRaw('LOWER(batch_number) LIKE ?', [$like])
+                  ->orWhereHas('product', function ($pq) use ($like) {
+                      $pq->whereRaw('LOWER(name) LIKE ?', [$like])
+                         ->orWhereRaw('LOWER(sku) LIKE ?', [$like]);
+                  });
+            });
+        }
+
         $today = Carbon::today();
 
-        return $query->get()->map(function (Stock $stock) use ($today) {
+        $mapped = $query->get()->map(function (Stock $stock) use ($today) {
             $expiry = Carbon::parse($stock->expiry_date);
-            $daysLeft = $today->diffInDays($expiry, false);
+            $daysLeft = (int) $today->diffInDays($expiry, false);
 
             if ($daysLeft <= 0) {
                 $severity = 'EXPIRED';
                 $badgeClass = 'bg-red-600 text-white';
+                $recommendedAction = 'Karantina ke Gudang Bad Stock & Proses Pemusnahan / Retur Principal';
             } elseif ($daysLeft <= 30) {
                 $severity = 'CRITICAL';
                 $badgeClass = 'bg-red-500 text-white';
+                $recommendedAction = 'Prioritas Ekstrem FEFO, Diskon Cuci Gudang, atau Tarik Display';
             } elseif ($daysLeft <= 60) {
                 $severity = 'WARNING';
                 $badgeClass = 'bg-amber-500 text-white';
+                $recommendedAction = 'Prioritas Alokasi FEFO & Dorong Promo Penjualan GT/MT';
             } else {
                 $severity = 'NOTICE';
                 $badgeClass = 'bg-blue-500 text-white';
+                $recommendedAction = 'Pantau Perputaran Stok & Prioritaskan Pengiriman Pertama';
             }
 
             $costPrice = (float) ($stock->product->cost_price ?? 0);
@@ -56,7 +75,9 @@ class InventoryAnalyticsService
 
             return [
                 'stock_id' => $stock->id,
+                'warehouse_id' => $stock->warehouse_id,
                 'warehouse_name' => $stock->warehouse->name ?? "Gudang #{$stock->warehouse_id}",
+                'product_id' => $stock->product_id,
                 'product_name' => $stock->product->name ?? "Produk #{$stock->product_id}",
                 'product_sku' => $stock->product->sku ?? '-',
                 'batch_number' => $stock->batch_number,
@@ -64,12 +85,20 @@ class InventoryAnalyticsService
                 'days_left' => $daysLeft,
                 'severity' => $severity,
                 'badge_class' => $badgeClass,
+                'recommended_action' => $recommendedAction,
                 'qty_on_hand' => $stock->qty_on_hand,
                 'qty_reserved' => $stock->qty_reserved,
                 'qty_available' => $stock->qty_available,
                 'stock_value' => $stockValue,
             ];
         });
+
+        if ($severityFilter !== null && trim($severityFilter) !== '') {
+            $sevUpper = strtoupper(trim($severityFilter));
+            $mapped = $mapped->where('severity', $sevUpper)->values();
+        }
+
+        return $mapped;
     }
 
     /**

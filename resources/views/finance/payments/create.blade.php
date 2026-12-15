@@ -34,9 +34,10 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Kantor Cabang *</label>
+                        @php $defaultBranchId = old('branch_id', $selectedCustomer?->branch_id); @endphp
                         <select name="branch_id" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             @foreach($branches as $b)
-                                <option value="{{ $b->id }}">{{ $b->name }}</option>
+                                <option value="{{ $b->id }}" {{ (string) $defaultBranchId === (string) $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -80,35 +81,40 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Nominal Pembayaran (IDR) *</label>
-                        <input type="number" step="0.01" name="amount" value="{{ old('amount', $selectedCustomer?->invoices->sum('balance_due')) }}" required
+                        @php $maxOutstanding = $selectedCustomer ? $selectedCustomer->invoices->sum('balance_due') : null; @endphp
+                        <input type="number" step="any" min="1" @if($maxOutstanding) max="{{ $maxOutstanding }}" @endif name="amount" value="{{ old('amount', $maxOutstanding) }}" required
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono text-base font-bold text-emerald-700">
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Metode Pembayaran *</label>
-                        <select name="payment_method" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-semibold">
-                            <option value="BANK_TRANSFER">Transfer Bank</option>
-                            <option value="CASH">Kas Tunai (Cash on Delivery)</option>
-                            <option value="GIRO">Bilyet Giro</option>
-                            <option value="CHECK">Cek Bank</option>
+                        <select name="payment_method" id="paymentMethodSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-semibold">
+                            <option value="BANK_TRANSFER" {{ old('payment_method', 'BANK_TRANSFER') === 'BANK_TRANSFER' ? 'selected' : '' }}>Transfer Bank</option>
+                            <option value="CASH" {{ old('payment_method') === 'CASH' ? 'selected' : '' }}>Kas Tunai (Cash on Delivery)</option>
+                            <option value="GIRO" {{ old('payment_method') === 'GIRO' ? 'selected' : '' }}>Bilyet Giro</option>
+                            <option value="CHECK" {{ old('payment_method') === 'CHECK' ? 'selected' : '' }}>Cek Bank</option>
                         </select>
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Bank Pengirim / Penerima</label>
-                        <input type="text" name="bank_name" value="{{ old('bank_name', 'Bank Central Asia (BCA)') }}" placeholder="Contoh: BCA / Mandiri / BRI"
-                               class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                    <div id="bankNameContainer">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Bank Pengirim / Penerima <span class="text-rose-500">*</span></label>
+                        <select name="bank_name" id="bankNameSelect" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                            <option value="">-- Pilih Bank --</option>
+                            @foreach($banks ?? \App\Support\MasterOptions::BANKS as $bCode => $bLabel)
+                                <option value="{{ $bCode }}" {{ old('bank_name') === $bCode ? 'selected' : '' }}>{{ $bLabel }}</option>
+                            @endforeach
+                        </select>
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Referensi Transfer / No. Giro</label>
-                        <input type="text" name="reference_no_giro" value="{{ old('reference_no_giro') }}" placeholder="Contoh: TRF-83921839 / BG-001293"
+                    <div id="referenceNoContainer">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Referensi Transfer / No. Giro <span class="text-rose-500">*</span></label>
+                        <input type="text" name="reference_no_giro" id="referenceNoInput" value="{{ old('reference_no_giro') }}" placeholder="Contoh: TRF-83921839 / BG-001293"
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono">
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Jatuh Tempo Giro (Khusus Giro)</label>
-                        <input type="date" name="giro_due_date" value="{{ old('giro_due_date') }}"
+                    <div id="giroDueContainer">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Jatuh Tempo Giro <span class="text-rose-500">*</span></label>
+                        <input type="date" name="giro_due_date" id="giroDueInput" value="{{ old('giro_due_date') }}"
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                     </div>
 
@@ -119,6 +125,46 @@
                     </div>
                 </div>
             </div>
+
+            <script>
+            (function () {
+                const methodSel = document.getElementById('paymentMethodSelect');
+                const bankWrap = document.getElementById('bankNameContainer');
+                const bankSel = document.getElementById('bankNameSelect');
+                const refWrap = document.getElementById('referenceNoContainer');
+                const refInput = document.getElementById('referenceNoInput');
+                const giroWrap = document.getElementById('giroDueContainer');
+                const giroInput = document.getElementById('giroDueInput');
+
+                function syncPaymentMethodFields() {
+                    const m = methodSel.value;
+                    const isCash = m === 'CASH';
+                    const isGiro = m === 'GIRO';
+
+                    bankWrap.classList.toggle('hidden', isCash);
+                    refWrap.classList.toggle('hidden', isCash);
+                    giroWrap.classList.toggle('hidden', !isGiro);
+
+                    bankSel.disabled = isCash;
+                    bankSel.required = !isCash;
+                    refInput.disabled = isCash;
+                    refInput.required = !isCash;
+                    giroInput.disabled = !isGiro;
+                    giroInput.required = isGiro;
+
+                    if (isCash) {
+                        bankSel.value = '';
+                        refInput.value = '';
+                    }
+                    if (!isGiro) {
+                        giroInput.value = '';
+                    }
+                }
+
+                methodSel.addEventListener('change', syncPaymentMethodFields);
+                syncPaymentMethodFields();
+            })();
+            </script>
 
             <!-- Submit Button -->
             <div class="flex items-center justify-end space-x-3 pt-4 border-t border-slate-100">

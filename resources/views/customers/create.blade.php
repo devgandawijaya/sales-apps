@@ -56,8 +56,11 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Sub-Saluran (Sub-Channel) <span class="text-rose-500">*</span></label>
-                    <input type="text" name="sub_channel" value="{{ old('sub_channel', 'WARUNG') }}" required placeholder="Contoh: WARUNG, GROSIR, MINIMARKET, HYPERMARKET"
-                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 uppercase">
+                    <select name="sub_channel" id="subChannelSelect" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach(\App\Support\MasterOptions::SUB_CHANNELS[old('channel', 'GT')] as $code => $label)
+                            <option value="{{ $code }}" {{ strtoupper(old('sub_channel', 'WARUNG')) === $code ? 'selected' : '' }}>{{ $label }} ({{ $code }})</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>
@@ -93,13 +96,17 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Kota / Kabupaten <span class="text-rose-500">*</span></label>
-                    <input type="text" name="city" value="{{ old('city') }}" required placeholder="Contoh: Jakarta Barat"
-                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <select name="city" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        <option value="">-- Pilih Kota / Kabupaten --</option>
+                        @foreach(\App\Support\MasterOptions::allCities() as $cityVal => $cityLabel)
+                            <option value="{{ $cityVal }}" {{ old('city') === $cityVal ? 'selected' : '' }}>{{ $cityLabel }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Telepon / WhatsApp</label>
-                    <input type="text" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 081234567890"
+                    <input type="tel" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 081234567890"
                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
 
@@ -114,6 +121,12 @@
                     <input type="text" name="tax_id_npwp" value="{{ old('tax_id_npwp') }}" placeholder="01.234.567.8-901.000"
                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">NIK Pemilik (16 Digit, Opsional)</label>
+                    <input type="text" name="nik" value="{{ old('nik') }}" maxlength="16" pattern="[0-9]{16}" placeholder="16 digit NIK KTP"
+                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
             </div>
         </div>
 
@@ -123,23 +136,27 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Plafon Kredit (Credit Limit Rp) <span class="text-rose-500">*</span></label>
-                    <input type="number" step="100000" name="credit_limit" value="{{ old('credit_limit', 10000000) }}" required
+                    <input type="number" step="any" min="0" name="credit_limit" value="{{ old('credit_limit', 10000000) }}" required
                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                     <span class="text-[10px] text-slate-400 mt-0.5 block">Isi 0 jika transaksi hanya boleh Tunai / COD</span>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tenor Pembayaran (TOP Hari) <span class="text-rose-500">*</span></label>
-                    <input type="number" name="term_of_payment" value="{{ old('term_of_payment', 14) }}" required min="0" max="180"
-                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tenor Pembayaran (TOP) <span class="text-rose-500">*</span></label>
+                    <select name="term_of_payment" id="topSelect" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach(\App\Support\MasterOptions::PAYMENT_TERMS as $days => $label)
+                            <option value="{{ $days }}" {{ (int) old('term_of_payment', 14) === $days ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
                     <span class="text-[10px] text-slate-400 mt-0.5 block">GT: 7–14 hari; MT: 30–60 hari</span>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Metode Pembayaran Default <span class="text-rose-500">*</span></label>
-                    <select name="payment_type" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                        <option value="CREDIT" {{ old('payment_type') === 'CREDIT' ? 'selected' : '' }}>Kredit / Tempo</option>
-                        <option value="CASH" {{ old('payment_type') === 'CASH' ? 'selected' : '' }}>Tunai / COD</option>
+                    <select name="payment_type" id="paymentTypeSelect" required onchange="syncPaymentTerm()" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        <option value="CREDIT" {{ old('payment_type', 'CREDIT') === 'CREDIT' ? 'selected' : '' }}>Kredit / Tempo</option>
+                        <option value="CASH" {{ old('payment_type') === 'CASH' ? 'selected' : '' }}>Tunai (Cash)</option>
+                        <option value="COD" {{ old('payment_type') === 'COD' ? 'selected' : '' }}>Bayar di Tempat (COD)</option>
                         <option value="GIRO" {{ old('payment_type') === 'GIRO' ? 'selected' : '' }}>Giro / Cek Mundur</option>
                     </select>
                 </div>
@@ -152,13 +169,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-blue-50/50 border border-blue-100">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Biaya Pendaftaran SKU (Listing Fee Rp)</label>
-                    <input type="number" step="10000" name="listing_fee" value="{{ old('listing_fee', 0) }}"
+                    <input type="number" step="any" min="0" name="listing_fee" value="{{ old('listing_fee', 0) }}"
                            class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Sewa Rak Display (Slotting Fee Rp)</label>
-                    <input type="number" step="10000" name="slotting_fee" value="{{ old('slotting_fee', 0) }}"
+                    <input type="number" step="any" min="0" name="slotting_fee" value="{{ old('slotting_fee', 0) }}"
                            class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
                 </div>
 
@@ -183,6 +200,8 @@
 </div>
 
 <script>
+    const subChannelOptions = @json(\App\Support\MasterOptions::SUB_CHANNELS);
+
     function toggleMtaSection() {
         const channel = document.getElementById('channelSelect').value;
         const mta = document.getElementById('mtaSection');
@@ -191,10 +210,32 @@
         } else {
             mta.classList.add('hidden');
         }
+
+        const subSelect = document.getElementById('subChannelSelect');
+        if (subSelect && subChannelOptions[channel]) {
+            const currentVal = subSelect.value;
+            subSelect.innerHTML = '';
+            Object.entries(subChannelOptions[channel]).forEach(([code, label]) => {
+                const opt = document.createElement('option');
+                opt.value = code;
+                opt.textContent = `${label} (${code})`;
+                if (code === currentVal) opt.selected = true;
+                subSelect.appendChild(opt);
+            });
+        }
+    }
+
+    function syncPaymentTerm() {
+        const payType = document.getElementById('paymentTypeSelect')?.value;
+        const topSel = document.getElementById('topSelect');
+        if (topSel && (payType === 'CASH' || payType === 'COD')) {
+            topSel.value = '0';
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         toggleMtaSection();
+        syncPaymentTerm();
     });
 </script>
 @endsection

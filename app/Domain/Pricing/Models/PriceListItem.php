@@ -17,11 +17,15 @@ class PriceListItem extends Model
         'product_unit_id',
         'min_quantity',
         'unit_price',
+        'discount_percent',
+        'discount_nominal',
     ];
 
     protected $casts = [
         'min_quantity' => 'integer',
         'unit_price' => 'decimal:2',
+        'discount_percent' => 'decimal:2',
+        'discount_nominal' => 'decimal:2',
     ];
 
     public function priceList(): BelongsTo

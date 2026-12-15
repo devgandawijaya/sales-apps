@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\SalesOrderController;
@@ -25,17 +24,22 @@ use App\Http\Controllers\SalesReturnController;
 use App\Http\Controllers\LandingSettingController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PriceListController;
+use App\Http\Controllers\WarehouseController;
 use App\Models\LandingSlide;
 use App\Models\LandingSetting;
 use App\Domain\Tenant\TenantContext;
+use App\Domain\Sales\Models\SalesOrder;
+use App\Domain\Sales\Models\Invoice;
+use App\Domain\Customer\Models\Customer;
+use App\Domain\Inventory\Models\Stock;
 
 // =============================================================================
 // AUTHENTICATION & ONBOARDING ROUTES
 // =============================================================================
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.post');
-Route::match(['get', 'post'], '/login/quick/{id}', [AuthController::class, 'quickLogin'])->name('login.quick');
-Route::match(['get', 'post'], '/logout', [AuthController::class, 'logout'])->name('logout');
+Route::post('/login/quick/{id}', [AuthController::class, 'quickLogin'])->name('login.quick');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // SaaS Self-Onboarding
 Route::get('/register-tenant', [TenantController::class, 'showRegistrationForm'])->name('tenant.register');
@@ -44,344 +48,384 @@ Route::post('/register-tenant', [TenantController::class, 'register'])->name('te
 // =============================================================================
 // WEB APPLICATION CORE ROUTES
 // =============================================================================
-// Landing Page (Sebelum ke halaman login)
+// Landing Page (Sebelum ke halaman login — dengan cache publik & fallback anti-500)
 Route::get('/', function () {
-    $slides = LandingSlide::active()->get();
-    if ($slides->isEmpty()) {
-        $slides = collect([
-            (object)[
-                'id' => 1,
-                'title' => 'Pusat Distribusi Modern & Multi-Gudang',
-                'subtitle' => 'Pengendalian stok terpusat dengan prioritas barang kedaluwarsa terdekat dan pencatatan buku besar mutasi otomatis.',
-                'badge_text' => 'Gudang & Logistik',
-                'image_url' => 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1600&q=80',
-                'cta_text' => 'Lihat Modul Gudang',
-                'cta_link' => '#modul',
-                'sort_order' => 1,
-                'is_active' => true,
-            ],
-            (object)[
-                'id' => 2,
-                'title' => 'Armada Pengiriman & Surat Jalan Resmi',
-                'subtitle' => 'Penugasan supir, pelat nomor kendaraan armada, dan cetak tanda serah terima 3 rangkap untuk kepastian penerimaan barang.',
-                'badge_text' => 'Pengiriman Terjadwal',
-                'image_url' => 'https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=1600&q=80',
-                'cta_text' => 'Pelajari Alur Pengiriman',
-                'cta_link' => '#alur',
-                'sort_order' => 2,
-                'is_active' => true,
-            ],
-            (object)[
-                'id' => 3,
-                'title' => 'Penyaluran Ritel Modern Trade & Kontrak Dagang',
-                'subtitle' => 'Pencocokan nomor PO resmi supermarket, kontrak dagang MTA, potongan harga langsung, dan faktur pajak PPN 11%.',
-                'badge_text' => 'Modern Trade (MT)',
-                'image_url' => 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?auto=format&fit=crop&w=1600&q=80',
-                'cta_text' => 'Solusi Modern Trade',
-                'cta_link' => '#saluran',
-                'sort_order' => 3,
-                'is_active' => true,
-            ],
-            (object)[
-                'id' => 4,
-                'title' => 'Distribusi Pasar Tradisional & Rute Salesman',
-                'subtitle' => 'Jadwal kunjungan toko harian (Beat Plan), pesanan Taking Order, dan armada kanvas bawa stok langsung ke toko kelontong.',
-                'badge_text' => 'General Trade (GT)',
-                'image_url' => 'https://images.unsplash.com/photo-1534723452862-4c874018d66d?auto=format&fit=crop&w=1600&q=80',
-                'cta_text' => 'Solusi General Trade',
-                'cta_link' => '#saluran',
-                'sort_order' => 4,
-                'is_active' => true,
-            ],
-        ]);
+    $defaultSlides = collect([
+        (object)[
+            'id' => 1,
+            'title' => 'Pusat Distribusi Modern & Multi-Gudang',
+            'subtitle' => 'Pengendalian stok terpusat dengan prioritas barang kedaluwarsa terdekat dan pencatatan buku besar mutasi otomatis.',
+            'badge_text' => 'Gudang & Logistik',
+            'image_url' => 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1600&q=80',
+            'cta_text' => 'Lihat Modul Gudang',
+            'cta_link' => '#modul',
+            'sort_order' => 1,
+            'is_active' => true,
+        ],
+        (object)[
+            'id' => 2,
+            'title' => 'Armada Pengiriman & Surat Jalan Resmi',
+            'subtitle' => 'Penugasan supir, pelat nomor kendaraan armada, dan cetak tanda serah terima 3 rangkap untuk kepastian penerimaan barang.',
+            'badge_text' => 'Pengiriman Terjadwal',
+            'image_url' => 'https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=1600&q=80',
+            'cta_text' => 'Pelajari Alur Pengiriman',
+            'cta_link' => '#alur',
+            'sort_order' => 2,
+            'is_active' => true,
+        ],
+        (object)[
+            'id' => 3,
+            'title' => 'Penyaluran Ritel Modern Trade & Kontrak Dagang',
+            'subtitle' => 'Pencocokan nomor PO resmi supermarket, kontrak dagang MTA, potongan harga langsung, dan faktur pajak PPN 11%.',
+            'badge_text' => 'Modern Trade (MT)',
+            'image_url' => 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?auto=format&fit=crop&w=1600&q=80',
+            'cta_text' => 'Solusi Modern Trade',
+            'cta_link' => '#saluran',
+            'sort_order' => 3,
+            'is_active' => true,
+        ],
+        (object)[
+            'id' => 4,
+            'title' => 'Distribusi Pasar Tradisional & Rute Salesman',
+            'subtitle' => 'Jadwal kunjungan toko harian (Beat Plan), pesanan Taking Order, dan armada kanvas bawa stok langsung ke toko kelontong.',
+            'badge_text' => 'General Trade (GT)',
+            'image_url' => 'https://images.unsplash.com/photo-1534723452862-4c874018d66d?auto=format&fit=crop&w=1600&q=80',
+            'cta_text' => 'Solusi General Trade',
+            'cta_link' => '#saluran',
+            'sort_order' => 4,
+            'is_active' => true,
+        ],
+    ]);
+
+    try {
+        $slides = \Illuminate\Support\Facades\Cache::remember(
+            LandingSettingController::CACHE_KEY_SLIDES,
+            600,
+            fn () => LandingSlide::active()->get()
+        );
+        $settings = \Illuminate\Support\Facades\Cache::remember(
+            LandingSettingController::CACHE_KEY_SETTINGS,
+            600,
+            fn () => LandingSetting::getAllSettings()
+        );
+    } catch (\Throwable $e) {
+        \Illuminate\Support\Facades\Log::warning('Landing page cache/DB fallback triggered: ' . $e->getMessage());
+        $slides = collect();
+        $settings = [];
     }
-    $settings = LandingSetting::getAllSettings();
+
+    if ($slides->isEmpty()) {
+        $slides = $defaultSlides;
+    }
+
     return view('landing', compact('slides', 'settings'));
 })->name('landing');
 
 // =============================================================================
-// PROTECTED CORE APPLICATION & API ROUTES (MEMERLUKAN AUTENTIKASI)
-// Proteksi ketat: Tidak ada data perusahaan atau data pribadi yang dapat diakses tanpa login.
+// PROTECTED CORE APPLICATION & API ROUTES (MEMERLUKAN AUTENTIKASI & RBAC)
 // =============================================================================
 Route::middleware(['auth'])->group(function () {
 
-Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-// Sales Orders (Pesanan Penjualan)
-Route::get('/sales-orders', [SalesOrderController::class, 'index'])->name('sales.index');
-Route::get('/sales-orders/create', [SalesOrderController::class, 'create'])->name('sales.create');
-Route::post('/sales-orders', [SalesOrderController::class, 'store'])->name('sales.store');
-Route::get('/sales-orders-export', [SalesOrderController::class, 'exportOrders'])->name('sales.export');
-Route::get('/sales-orders/{id}', [SalesOrderController::class, 'show'])->name('sales.show');
+    // Sales Orders (Pesanan Penjualan)
+    Route::get('/sales-orders', [SalesOrderController::class, 'index'])->middleware('permission:sales.view')->name('sales.index');
+    Route::get('/sales-orders/create', [SalesOrderController::class, 'create'])->middleware('permission:sales.create')->name('sales.create');
+    Route::post('/sales-orders', [SalesOrderController::class, 'store'])->middleware('permission:sales.create')->name('sales.store');
+    Route::get('/sales-orders-export', [SalesOrderController::class, 'exportOrders'])->middleware('permission:sales.export')->name('sales.export');
+    Route::get('/sales-orders/{id}', [SalesOrderController::class, 'show'])->middleware('permission:sales.view')->name('sales.show');
 
-// Phase 4: Delivery Orders / Surat Jalan
-Route::get('/delivery-orders', [DeliveryOrderController::class, 'index'])->name('delivery-orders.index');
-Route::get('/delivery-orders/create', [DeliveryOrderController::class, 'create'])->name('delivery-orders.create');
-Route::post('/delivery-orders', [DeliveryOrderController::class, 'store'])->name('delivery-orders.store');
-Route::get('/delivery-orders/{id}', [DeliveryOrderController::class, 'show'])->name('delivery-orders.show');
-Route::post('/delivery-orders/{id}/dispatch', [DeliveryOrderController::class, 'dispatchOrder'])->name('delivery-orders.dispatch');
-Route::post('/delivery-orders/{id}/deliver', [DeliveryOrderController::class, 'deliverOrder'])->name('delivery-orders.deliver');
-Route::get('/delivery-orders/{id}/print', [DeliveryOrderController::class, 'printOrder'])->name('delivery-orders.print');
+    // Delivery Orders / Surat Jalan
+    Route::get('/delivery-orders', [DeliveryOrderController::class, 'index'])->middleware('permission:warehouse.view')->name('delivery-orders.index');
+    Route::get('/delivery-orders/create', [DeliveryOrderController::class, 'create'])->middleware('permission:warehouse.create')->name('delivery-orders.create');
+    Route::post('/delivery-orders', [DeliveryOrderController::class, 'store'])->middleware('permission:warehouse.create')->name('delivery-orders.store');
+    Route::get('/delivery-orders/{id}', [DeliveryOrderController::class, 'show'])->middleware('permission:warehouse.view')->name('delivery-orders.show');
+    Route::post('/delivery-orders/{id}/dispatch', [DeliveryOrderController::class, 'dispatchOrder'])->middleware('permission:warehouse.edit')->name('delivery-orders.dispatch');
+    Route::post('/delivery-orders/{id}/deliver', [DeliveryOrderController::class, 'deliverOrder'])->middleware('permission:warehouse.edit')->name('delivery-orders.deliver');
+    Route::get('/delivery-orders/{id}/print', [DeliveryOrderController::class, 'printOrder'])->middleware('permission:warehouse.print')->name('delivery-orders.print');
 
-// Phase 2: Sales Quotations (Penawaran Harga)
-Route::get('/quotations', [SalesQuotationController::class, 'index'])->name('quotations.index');
-Route::get('/quotations/create', [SalesQuotationController::class, 'create'])->name('quotations.create');
-Route::post('/quotations', [SalesQuotationController::class, 'store'])->name('quotations.store');
-Route::get('/quotations/{id}', [SalesQuotationController::class, 'show'])->name('quotations.show');
-Route::post('/quotations/{id}/convert', [SalesQuotationController::class, 'convertToSalesOrder'])->name('quotations.convert');
+    // Sales Quotations (Penawaran Harga)
+    Route::get('/quotations', [SalesQuotationController::class, 'index'])->middleware('permission:sales.view')->name('quotations.index');
+    Route::get('/quotations/create', [SalesQuotationController::class, 'create'])->middleware('permission:sales.create')->name('quotations.create');
+    Route::post('/quotations', [SalesQuotationController::class, 'store'])->middleware('permission:sales.create')->name('quotations.store');
+    Route::get('/quotations/{id}', [SalesQuotationController::class, 'show'])->middleware('permission:sales.view')->name('quotations.show');
+    Route::post('/quotations/{id}/convert', [SalesQuotationController::class, 'convertToSalesOrder'])->middleware('permission:sales.create')->name('quotations.convert');
 
-// Phase 2: Sales Order Approval Workflow
-Route::get('/sales-approvals', [SalesOrderApprovalController::class, 'index'])->name('sales.approvals.index');
-Route::post('/sales-orders/{id}/approve', [SalesOrderApprovalController::class, 'approve'])->name('sales.approvals.approve');
-Route::post('/sales-orders/{id}/reject', [SalesOrderApprovalController::class, 'reject'])->name('sales.approvals.reject');
+    // Sales Order Approval Workflow
+    Route::get('/sales-approvals', [SalesOrderApprovalController::class, 'index'])->middleware('permission:sales.approve')->name('sales.approvals.index');
+    Route::post('/sales-orders/{id}/approve', [SalesOrderApprovalController::class, 'approve'])->middleware('permission:sales.approve')->name('sales.approvals.approve');
+    Route::post('/sales-orders/{id}/reject', [SalesOrderApprovalController::class, 'reject'])->middleware('permission:sales.reject')->name('sales.approvals.reject');
 
-// Phase 2: Sales Targets & Leaderboard
-Route::get('/sales-targets', [SalesTargetController::class, 'index'])->name('sales.targets.index');
-Route::post('/sales-targets', [SalesTargetController::class, 'store'])->name('sales.targets.store');
+    // Sales Targets & Leaderboard
+    Route::get('/sales-targets', [SalesTargetController::class, 'index'])->middleware('permission:sales.view')->name('sales.targets.index');
+    Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('permission:sales.approve')->name('sales.targets.store');
 
-// Pelanggan & Plafon Kredit (Full CRUD)
-Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
-Route::get('/customers/create', [CustomerController::class, 'create'])->name('customers.create');
-Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
-Route::get('/customers/{id}', [CustomerController::class, 'show'])->name('customers.show');
-Route::get('/customers/{id}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
-Route::put('/customers/{id}', [CustomerController::class, 'update'])->name('customers.update');
-Route::delete('/customers/{id}', [CustomerController::class, 'destroy'])->name('customers.destroy');
+    // Pelanggan & Plafon Kredit (Full CRUD)
+    Route::get('/customers', [CustomerController::class, 'index'])->middleware('permission:crm.view')->name('customers.index');
+    Route::get('/customers/create', [CustomerController::class, 'create'])->middleware('permission:crm.create')->name('customers.create');
+    Route::post('/customers', [CustomerController::class, 'store'])->middleware('permission:crm.create')->name('customers.store');
+    Route::get('/customers/{id}', [CustomerController::class, 'show'])->middleware('permission:crm.view')->name('customers.show');
+    Route::get('/customers/{id}/edit', [CustomerController::class, 'edit'])->middleware('permission:crm.edit')->name('customers.edit');
+    Route::put('/customers/{id}', [CustomerController::class, 'update'])->middleware('permission:crm.edit')->name('customers.update');
+    Route::delete('/customers/{id}', [CustomerController::class, 'destroy'])->middleware('permission:crm.delete')->name('customers.destroy');
 
-// Master Produk & Satuan Multi-UOM (Full CRUD)
-Route::get('/products', [ProductController::class, 'index'])->name('products.index');
-Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
-Route::post('/products', [ProductController::class, 'store'])->name('products.store');
-Route::get('/products/{id}', [ProductController::class, 'show'])->name('products.show');
-Route::get('/products/{id}/edit', [ProductController::class, 'edit'])->name('products.edit');
-Route::put('/products/{id}', [ProductController::class, 'update'])->name('products.update');
-Route::delete('/products/{id}', [ProductController::class, 'destroy'])->name('products.destroy');
+    // Master Produk & Satuan Multi-UOM (Full CRUD + Import Excel + Gallery)
+    Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view')->name('products.index');
+    Route::get('/products/import/template', [ProductController::class, 'downloadImportTemplate'])->middleware('permission:products.create')->name('products.import.template');
+    Route::post('/products/import', [ProductController::class, 'importExcel'])->middleware('permission:products.create')->name('products.import');
+    Route::get('/products/create', [ProductController::class, 'create'])->middleware('permission:products.create')->name('products.create');
+    Route::post('/products', [ProductController::class, 'store'])->middleware('permission:products.create')->name('products.store');
+    Route::get('/products/{id}', [ProductController::class, 'show'])->middleware('permission:products.view')->name('products.show');
+    Route::get('/products/{id}/edit', [ProductController::class, 'edit'])->middleware('permission:products.edit')->name('products.edit');
+    Route::put('/products/{id}', [ProductController::class, 'update'])->middleware('permission:products.edit')->name('products.update');
+    Route::delete('/products/{id}', [ProductController::class, 'destroy'])->middleware('permission:products.delete')->name('products.destroy');
+    Route::delete('/products/{productId}/images/{imageId}', [ProductController::class, 'destroyImage'])->middleware('permission:products.edit')->name('products.images.destroy');
 
-// Master Daftar Harga & Matriks Diskon Satuan (Price Lists)
-Route::get('/price-lists', [PriceListController::class, 'index'])->name('price-lists.index');
-Route::get('/price-lists/create', [PriceListController::class, 'create'])->name('price-lists.create');
-Route::post('/price-lists', [PriceListController::class, 'store'])->name('price-lists.store');
-Route::get('/price-lists/{id}', [PriceListController::class, 'show'])->name('price-lists.show');
-Route::get('/price-lists/{id}/edit', [PriceListController::class, 'edit'])->name('price-lists.edit');
-Route::put('/price-lists/{id}', [PriceListController::class, 'update'])->name('price-lists.update');
-Route::delete('/price-lists/{id}', [PriceListController::class, 'destroy'])->name('price-lists.destroy');
-Route::post('/price-lists/{id}/items', [PriceListController::class, 'storeItem'])->name('price-lists.items.store');
-Route::delete('/price-lists/{id}/items/{itemId}', [PriceListController::class, 'destroyItem'])->name('price-lists.items.destroy');
+    // Master Daftar Harga & Matriks Diskon Satuan (Price Lists + Import Excel)
+    Route::get('/price-lists', [PriceListController::class, 'index'])->middleware('permission:products.view')->name('price-lists.index');
+    Route::get('/price-lists/create', [PriceListController::class, 'create'])->middleware('permission:products.create')->name('price-lists.create');
+    Route::post('/price-lists', [PriceListController::class, 'store'])->middleware('permission:products.create')->name('price-lists.store');
+    Route::get('/price-lists/{id}', [PriceListController::class, 'show'])->middleware('permission:products.view')->name('price-lists.show');
+    Route::get('/price-lists/{id}/edit', [PriceListController::class, 'edit'])->middleware('permission:products.edit')->name('price-lists.edit');
+    Route::put('/price-lists/{id}', [PriceListController::class, 'update'])->middleware('permission:products.edit')->name('price-lists.update');
+    Route::delete('/price-lists/{id}', [PriceListController::class, 'destroy'])->middleware('permission:products.delete')->name('price-lists.destroy');
+    Route::post('/price-lists/{id}/items', [PriceListController::class, 'storeItem'])->middleware('permission:products.edit')->name('price-lists.items.store');
+    Route::get('/price-lists/{id}/import/template', [PriceListController::class, 'downloadItemsImportTemplate'])->middleware('permission:products.edit')->name('price-lists.items.import.template');
+    Route::post('/price-lists/{id}/import', [PriceListController::class, 'importItemsExcel'])->middleware('permission:products.edit')->name('price-lists.items.import');
+    Route::delete('/price-lists/{id}/items/{itemId}', [PriceListController::class, 'destroyItem'])->middleware('permission:products.edit')->name('price-lists.items.destroy');
 
-// Gudang & Stok FEFO
-Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+    // Gudang & Stok FEFO + CRUD Master Gudang + Mapping Produk-Gudang + Autocomplete API
+    Route::get('/inventory', [InventoryController::class, 'index'])->middleware('permission:inventory.view')->name('inventory.index');
+    Route::post('/inventory/assign-product', [InventoryController::class, 'assignProduct'])->middleware('permission:inventory.adjust_stock')->name('inventory.assign-product');
+    Route::get('/warehouses', [WarehouseController::class, 'index'])->middleware('permission:inventory.view')->name('warehouses.index');
+    Route::post('/warehouses', [WarehouseController::class, 'store'])->middleware('permission:inventory.create')->name('warehouses.store');
+    Route::put('/warehouses/{id}', [WarehouseController::class, 'update'])->middleware('permission:inventory.edit')->name('warehouses.update');
+    Route::post('/warehouses/{id}/toggle-status', [WarehouseController::class, 'toggleStatus'])->middleware('permission:inventory.edit')->name('warehouses.toggle-status');
+    Route::delete('/warehouses/{id}', [WarehouseController::class, 'destroy'])->middleware('permission:inventory.edit')->name('warehouses.destroy');
+    Route::get('/api/warehouses/search', [WarehouseController::class, 'searchApi'])->middleware('permission:inventory.view')->name('api.warehouses.search');
 
-// Phase 3: Multi-Warehouse Transfers (Inter-Branch Workflow)
-Route::get('/warehouse-transfers', [WarehouseTransferController::class, 'index'])->name('transfers.index');
-Route::get('/warehouse-transfers/create', [WarehouseTransferController::class, 'create'])->name('transfers.create');
-Route::post('/warehouse-transfers', [WarehouseTransferController::class, 'store'])->name('transfers.store');
-Route::get('/warehouse-transfers/{id}', [WarehouseTransferController::class, 'show'])->name('transfers.show');
-Route::post('/warehouse-transfers/{id}/submit', [WarehouseTransferController::class, 'submit'])->name('transfers.submit');
-Route::post('/warehouse-transfers/{id}/approve', [WarehouseTransferController::class, 'approve'])->name('transfers.approve');
-Route::post('/warehouse-transfers/{id}/dispatch', [WarehouseTransferController::class, 'dispatch'])->name('transfers.dispatch');
-Route::post('/warehouse-transfers/{id}/receive', [WarehouseTransferController::class, 'receive'])->name('transfers.receive');
-Route::post('/warehouse-transfers/{id}/reject', [WarehouseTransferController::class, 'reject'])->name('transfers.reject');
+    // Multi-Warehouse Transfers (Inter-Branch Workflow + Print Surat Jalan)
+    Route::get('/warehouse-transfers', [WarehouseTransferController::class, 'index'])->middleware('permission:inventory.view')->name('transfers.index');
+    Route::get('/warehouse-transfers/create', [WarehouseTransferController::class, 'create'])->middleware('permission:inventory.create')->name('transfers.create');
+    Route::post('/warehouse-transfers', [WarehouseTransferController::class, 'store'])->middleware('permission:inventory.create')->name('transfers.store');
+    Route::get('/warehouse-transfers/{id}', [WarehouseTransferController::class, 'show'])->middleware('permission:inventory.view')->name('transfers.show');
+    Route::get('/warehouse-transfers/{id}/print', [WarehouseTransferController::class, 'print'])->middleware('permission:inventory.view')->name('transfers.print');
+    Route::post('/warehouse-transfers/{id}/submit', [WarehouseTransferController::class, 'submit'])->middleware('permission:inventory.edit')->name('transfers.submit');
+    Route::post('/warehouse-transfers/{id}/approve', [WarehouseTransferController::class, 'approve'])->middleware('permission:inventory.approve')->name('transfers.approve');
+    Route::post('/warehouse-transfers/{id}/dispatch', [WarehouseTransferController::class, 'dispatch'])->middleware('permission:inventory.edit')->name('transfers.dispatch');
+    Route::post('/warehouse-transfers/{id}/receive', [WarehouseTransferController::class, 'receive'])->middleware('permission:inventory.edit')->name('transfers.receive');
+    Route::post('/warehouse-transfers/{id}/reject', [WarehouseTransferController::class, 'reject'])->middleware('permission:inventory.reject')->name('transfers.reject');
 
-// Phase 3: Stock Opname & Cycle Counting
-Route::get('/stock-opname', [StockOpnameController::class, 'index'])->name('opname.index');
-Route::get('/stock-opname/create', [StockOpnameController::class, 'create'])->name('opname.create');
-Route::post('/stock-opname', [StockOpnameController::class, 'store'])->name('opname.store');
-Route::get('/stock-opname/{id}', [StockOpnameController::class, 'show'])->name('opname.show');
-Route::post('/stock-opname/{id}/count', [StockOpnameController::class, 'recordCount'])->name('opname.count');
-Route::post('/stock-opname/{id}/post', [StockOpnameController::class, 'postAdjustment'])->name('opname.post');
-Route::post('/stock-opname/{id}/reject', [StockOpnameController::class, 'reject'])->name('opname.reject');
+    // Stock Opname & Cycle Counting (+ Print Berita Acara)
+    Route::get('/stock-opname', [StockOpnameController::class, 'index'])->middleware('permission:inventory.view')->name('opname.index');
+    Route::get('/stock-opname/create', [StockOpnameController::class, 'create'])->middleware('permission:inventory.adjust_stock')->name('opname.create');
+    Route::post('/stock-opname', [StockOpnameController::class, 'store'])->middleware('permission:inventory.adjust_stock')->name('opname.store');
+    Route::get('/stock-opname/{id}', [StockOpnameController::class, 'show'])->middleware('permission:inventory.view')->name('opname.show');
+    Route::get('/stock-opname/{id}/print', [StockOpnameController::class, 'print'])->middleware('permission:inventory.view')->name('opname.print');
+    Route::post('/stock-opname/{id}/count', [StockOpnameController::class, 'recordCount'])->middleware('permission:inventory.adjust_stock')->name('opname.count');
+    Route::post('/stock-opname/{id}/post', [StockOpnameController::class, 'postAdjustment'])->middleware('permission:inventory.approve')->name('opname.post');
+    Route::post('/stock-opname/{id}/reject', [StockOpnameController::class, 'reject'])->middleware('permission:inventory.reject')->name('opname.reject');
 
-// Phase 3: Immutable Stock Ledger & Expiry Alerts
-Route::get('/inventory/ledger', [StockLedgerController::class, 'ledger'])->name('inventory.ledger');
-Route::get('/inventory/ledger/export', [StockLedgerController::class, 'exportLedger'])->name('inventory.ledger.export');
-Route::get('/inventory/expiry-alerts', [StockLedgerController::class, 'expiryAlerts'])->name('inventory.expiry-alerts');
+    // Immutable Stock Ledger & Expiry Alerts (+ Export & Print)
+    Route::get('/inventory/ledger', [StockLedgerController::class, 'ledger'])->middleware('permission:inventory.view')->name('inventory.ledger');
+    Route::get('/inventory/ledger/export', [StockLedgerController::class, 'exportLedger'])->middleware('permission:inventory.export')->name('inventory.ledger.export');
+    Route::get('/inventory/expiry-alerts', [StockLedgerController::class, 'expiryAlerts'])->middleware('permission:inventory.view')->name('inventory.expiry-alerts');
+    Route::get('/inventory/expiry-alerts/export', [StockLedgerController::class, 'exportExpiryAlerts'])->middleware('permission:inventory.export')->name('inventory.expiry-alerts.export');
+    Route::get('/inventory/expiry-alerts/print', [StockLedgerController::class, 'printExpiryAlerts'])->middleware('permission:inventory.view')->name('inventory.expiry-alerts.print');
 
-// Phase 4: Keuangan, Faktur Pajak, Pembayaran & AR Aging
-Route::get('/finance', [FinanceController::class, 'index'])->name('finance.index');
-Route::get('/finance/invoices/create', [FinanceController::class, 'createInvoice'])->name('finance.invoices.create');
-Route::post('/finance/invoices', [FinanceController::class, 'storeInvoice'])->name('finance.invoices.store');
-Route::get('/finance/invoices/{id}', [FinanceController::class, 'showInvoice'])->name('finance.invoices.show');
-Route::get('/finance/invoices/{id}/print', [FinanceController::class, 'printInvoice'])->name('finance.invoices.print');
-Route::get('/finance/payments/create', [FinanceController::class, 'createPayment'])->name('finance.payments.create');
-Route::post('/finance/payments', [FinanceController::class, 'storePayment'])->name('finance.payments.store');
-Route::get('/finance/ar-aging/export', [FinanceController::class, 'exportArAging'])->name('finance.ar-aging.export');
+    // Keuangan, Faktur Pajak, Pembayaran & AR Aging
+    Route::get('/finance', [FinanceController::class, 'index'])->middleware('permission:finance.view')->name('finance.index');
+    Route::get('/finance/invoices/create', [FinanceController::class, 'createInvoice'])->middleware('permission:finance.create')->name('finance.invoices.create');
+    Route::post('/finance/invoices', [FinanceController::class, 'storeInvoice'])->middleware('permission:finance.create')->name('finance.invoices.store');
+    Route::get('/finance/invoices/{id}', [FinanceController::class, 'showInvoice'])->middleware('permission:finance.view')->name('finance.invoices.show');
+    Route::get('/finance/invoices/{id}/print', [FinanceController::class, 'printInvoice'])->middleware('permission:finance.print')->name('finance.invoices.print');
+    Route::post('/finance/invoices/{id}/void', [FinanceController::class, 'voidInvoice'])->middleware('permission:finance.approve')->name('finance.invoices.void');
+    Route::get('/finance/payments/create', [FinanceController::class, 'createPayment'])->middleware('permission:finance.create')->name('finance.payments.create');
+    Route::post('/finance/payments', [FinanceController::class, 'storePayment'])->middleware('permission:finance.create')->name('finance.payments.store');
+    Route::post('/finance/payments/{id}/clear-giro', [FinanceController::class, 'clearGiro'])->middleware('permission:finance.approve')->name('finance.payments.clear-giro');
+    Route::get('/finance/ar-aging/export', [FinanceController::class, 'exportArAging'])->middleware('permission:finance.export')->name('finance.ar-aging.export');
 
-// Phase 4: Manajemen Retur Penjualan (Good vs Bad Stock)
-Route::get('/sales-returns', [SalesReturnController::class, 'index'])->name('returns.index');
-Route::get('/sales-returns/create', [SalesReturnController::class, 'create'])->name('returns.create');
-Route::post('/sales-returns', [SalesReturnController::class, 'store'])->name('returns.store');
-Route::get('/sales-returns/{id}', [SalesReturnController::class, 'show'])->name('returns.show');
-Route::post('/sales-returns/{id}/approve', [SalesReturnController::class, 'approve'])->name('returns.approve');
+    // Manajemen Retur Penjualan (Good vs Bad Stock)
+    Route::get('/sales-returns', [SalesReturnController::class, 'index'])->middleware('permission:sales.view')->name('returns.index');
+    Route::get('/sales-returns/create', [SalesReturnController::class, 'create'])->middleware('permission:sales.create')->name('returns.create');
+    Route::post('/sales-returns', [SalesReturnController::class, 'store'])->middleware('permission:sales.create')->name('returns.store');
+    Route::get('/sales-returns/{id}', [SalesReturnController::class, 'show'])->middleware('permission:sales.view')->name('returns.show');
+    Route::post('/sales-returns/{id}/approve', [SalesReturnController::class, 'approve'])->middleware('permission:sales.approve')->name('returns.approve');
 
-// Rute Salesman GT & Kunjungan Toko
-Route::get('/routes', [RoutePlanController::class, 'index'])->name('routes.index');
+    // Rute Salesman & Mapping Kunjungan Toko
+    Route::get('/routes', [RoutePlanController::class, 'index'])->middleware('permission:sales.view')->name('routes.index');
+    Route::post('/routes', [RoutePlanController::class, 'store'])->middleware('permission:sales.create')->name('routes.store');
+    Route::post('/routes/{routeId}/customers', [RoutePlanController::class, 'attachCustomer'])->middleware('permission:sales.create')->name('routes.customers.attach');
+    Route::delete('/routes/{routeId}/customers/{customerId}', [RoutePlanController::class, 'detachCustomer'])->middleware('permission:sales.edit')->name('routes.customers.detach');
 
-// =============================================================================
-// PHASE 1: SAAS TENANT, USER & RBAC MANAGEMENT
-// =============================================================================
-// Tenant Workspace Settings
-Route::get('/tenant/settings', [TenantController::class, 'settings'])->name('tenant.settings');
+    // =========================================================================
+    // SAAS TENANT, USER & RBAC MANAGEMENT
+    // =========================================================================
+    Route::get('/tenant/settings', [TenantController::class, 'settings'])->middleware('permission:tenants.view')->name('tenant.settings');
+    Route::put('/tenant/settings', [TenantController::class, 'updateProfile'])->middleware('permission:tenants.edit')->name('tenant.settings.update');
 
-// Pengaturan Halaman Landing (Slideshow & Konten)
-Route::get('/landing-settings', [LandingSettingController::class, 'index'])->name('landing-settings.index');
-Route::post('/landing-settings/slides', [LandingSettingController::class, 'storeSlide'])->name('landing-settings.slides.store');
-Route::put('/landing-settings/slides/{id}', [LandingSettingController::class, 'updateSlide'])->name('landing-settings.slides.update');
-Route::post('/landing-settings/slides/{id}/toggle', [LandingSettingController::class, 'toggleSlide'])->name('landing-settings.slides.toggle');
-Route::delete('/landing-settings/slides/{id}', [LandingSettingController::class, 'destroySlide'])->name('landing-settings.slides.destroy');
-Route::post('/landing-settings/content', [LandingSettingController::class, 'updateContent'])->name('landing-settings.content.update');
+    // Pengaturan Halaman Landing (Khusus SuperAdmin Platform)
+    Route::middleware(['superadmin'])->group(function () {
+        Route::get('/landing-settings', [LandingSettingController::class, 'index'])->name('landing-settings.index');
+        Route::post('/landing-settings/slides', [LandingSettingController::class, 'storeSlide'])->name('landing-settings.slides.store');
+        Route::put('/landing-settings/slides/{id}', [LandingSettingController::class, 'updateSlide'])->name('landing-settings.slides.update');
+        Route::post('/landing-settings/slides/{id}/toggle', [LandingSettingController::class, 'toggleSlide'])->name('landing-settings.slides.toggle');
+        Route::delete('/landing-settings/slides/{id}', [LandingSettingController::class, 'destroySlide'])->name('landing-settings.slides.destroy');
+        Route::post('/landing-settings/content', [LandingSettingController::class, 'updateContent'])->name('landing-settings.content.update');
+    });
 
-// User Management
-Route::get('/users', [UserController::class, 'index'])->name('users.index');
-Route::post('/users', [UserController::class, 'store'])->name('users.store');
-Route::post('/users/{id}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
+    // User Management
+    Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.view')->name('users.index');
+    Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.create')->name('users.store');
+    Route::put('/users/{id}', [UserController::class, 'update'])->middleware('permission:users.edit')->name('users.update');
+    Route::post('/users/{id}/toggle-status', [UserController::class, 'toggleStatus'])->middleware('permission:users.edit')->name('users.toggle-status');
 
-// Role & Permission Matrix
-Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
-Route::get('/roles/{id}', [RoleController::class, 'show'])->name('roles.show');
-Route::post('/roles/{id}/permissions', [RoleController::class, 'updatePermissions'])->name('roles.permissions.update');
+    // Role & Permission Matrix
+    Route::get('/roles', [RoleController::class, 'index'])->middleware('permission:users.view')->name('roles.index');
+    Route::get('/roles/{id}', [RoleController::class, 'show'])->middleware('permission:users.view')->name('roles.show');
+    Route::post('/roles/{id}/permissions', [RoleController::class, 'updatePermissions'])->middleware('permission:users.edit')->name('roles.permissions.update');
 
-// Audit Trail
-Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
+    // Audit Trail
+    Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit.view')->name('audit.index');
 
-// Super Admin SaaS Platform Control
-Route::prefix('superadmin')->name('superadmin.')->group(function () {
-    Route::get('/dashboard', [SuperAdminController::class, 'dashboard'])->name('dashboard');
-    Route::get('/tenants', [SuperAdminController::class, 'tenants'])->name('tenants.index');
-    Route::get('/tenants/{id}', [SuperAdminController::class, 'showTenant'])->name('tenants.show');
-    Route::post('/tenants/{id}/toggle-status', [SuperAdminController::class, 'toggleStatus'])->name('tenants.toggle-status');
-    Route::post('/tenants/{id}/quota', [SuperAdminController::class, 'updateQuota'])->name('tenants.update-quota');
-});
+    // Super Admin SaaS Platform Control (Strictly protected by superadmin middleware)
+    Route::prefix('superadmin')->middleware(['superadmin'])->name('superadmin.')->group(function () {
+        Route::get('/dashboard', [SuperAdminController::class, 'dashboard'])->name('dashboard');
+        Route::get('/tenants', [SuperAdminController::class, 'tenants'])->name('tenants.index');
+        Route::get('/tenants/{id}', [SuperAdminController::class, 'showTenant'])->name('tenants.show');
+        Route::post('/tenants/{id}/toggle-status', [SuperAdminController::class, 'toggleStatus'])->name('tenants.toggle-status');
+        Route::post('/tenants/{id}/quota', [SuperAdminController::class, 'updateQuota'])->name('tenants.update-quota');
+    });
 
-// =============================================================================
-// REST API ENDPOINTS (DATA & INTEGRATION)
-// =============================================================================
-Route::get('/api/dashboard', function () {
-    $totalSo = DB::table('sales_orders')->count();
-    $totalOmset = (float) DB::table('sales_orders')->sum('grand_total');
-    $omsetGt = (float) DB::table('sales_orders')->where('channel', 'GT')->sum('grand_total');
-    $omsetMt = (float) DB::table('sales_orders')->where('channel', 'MT')->sum('grand_total');
+    // =========================================================================
+    // REST API ENDPOINTS (STRICTLY TENANT-SCOPED & RBAC-PROTECTED)
+    // =========================================================================
+    Route::get('/api/dashboard', function () {
+        $validStatuses = ['PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'DELIVERED', 'COMPLETED'];
 
-    // AR Aging Summary
-    $invoices = DB::table('invoices')->whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])->get();
-    $agingCurrent = 0;
-    $aging31to60 = 0;
-    $aging61to90 = 0;
-    $agingOver90 = 0;
+        $totalSo = SalesOrder::count();
+        $totalOmset = (float) SalesOrder::whereIn('status', $validStatuses)->sum('grand_total');
+        $omsetGt = (float) SalesOrder::whereIn('status', $validStatuses)->where('channel', 'GT')->sum('grand_total');
+        $omsetMt = (float) SalesOrder::whereIn('status', $validStatuses)->where('channel', 'MT')->sum('grand_total');
 
-    $today = now();
-    foreach ($invoices as $inv) {
-        $dueDate = \Carbon\Carbon::parse($inv->due_date);
-        $diffDays = $today->diffInDays($dueDate, false);
-        $balance = (float) $inv->balance_due;
+        $invoices = Invoice::whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])->get();
+        $agingCurrent = 0.0;
+        $aging31to60 = 0.0;
+        $aging61to90 = 0.0;
+        $agingOver90 = 0.0;
+        $today = now()->startOfDay();
 
-        if ($diffDays >= 0 || abs($diffDays) <= 30) {
-            $agingCurrent += $balance;
-        } elseif (abs($diffDays) <= 60) {
-            $aging31to60 += $balance;
-        } elseif (abs($diffDays) <= 90) {
-            $aging61to90 += $balance;
-        } else {
-            $agingOver90 += $balance;
+        foreach ($invoices as $inv) {
+            $dueDate = \Carbon\Carbon::parse($inv->due_date)->startOfDay();
+            $overdueDays = $dueDate->isPast() ? (int) $dueDate->diffInDays($today) : 0;
+            $balance = (float) $inv->balance_due;
+
+            if ($overdueDays <= 30) {
+                $agingCurrent += $balance;
+            } elseif ($overdueDays <= 60) {
+                $aging31to60 += $balance;
+            } elseif ($overdueDays <= 90) {
+                $aging61to90 += $balance;
+            } else {
+                $agingOver90 += $balance;
+            }
         }
-    }
 
-    return response()->json([
-        'kpi_summary' => [
-            'total_sales_orders' => $totalSo,
-            'total_omset' => $totalOmset,
-            'channel_breakdown' => [
-                'general_trade' => [
-                    'omset' => $omsetGt,
-                    'share_percent' => $totalOmset > 0 ? round(($omsetGt / $totalOmset) * 100, 2) : 0,
-                ],
-                'modern_trade' => [
-                    'omset' => $omsetMt,
-                    'share_percent' => $totalOmset > 0 ? round(($omsetMt / $totalOmset) * 100, 2) : 0,
+        return response()->json([
+            'kpi_summary' => [
+                'total_sales_orders' => $totalSo,
+                'total_omset' => $totalOmset,
+                'channel_breakdown' => [
+                    'general_trade' => [
+                        'omset' => $omsetGt,
+                        'share_percent' => $totalOmset > 0 ? round(($omsetGt / $totalOmset) * 100, 2) : 0,
+                    ],
+                    'modern_trade' => [
+                        'omset' => $omsetMt,
+                        'share_percent' => $totalOmset > 0 ? round(($omsetMt / $totalOmset) * 100, 2) : 0,
+                    ],
                 ],
             ],
-        ],
-        'ar_aging_schedule' => [
-            'current_0_to_30_days' => $agingCurrent,
-            'overdue_31_to_60_days' => $aging31to60,
-            'overdue_61_to_90_days' => $aging61to90,
-            'overdue_over_90_days' => $agingOver90,
-            'total_outstanding_ar' => $agingCurrent + $aging31to60 + $aging61to90 + $agingOver90,
-        ],
-        'tenant' => TenantContext::getTenant()?->name ?? 'Default Global',
-        'server_time' => now()->toDateTimeString(),
-    ], 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-});
-
-Route::get('/api/sales-orders', function () {
-    $orders = DB::table('sales_orders')
-        ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
-        ->select(
-            'sales_orders.id',
-            'sales_orders.so_number',
-            'sales_orders.order_date',
-            'sales_orders.channel',
-            'sales_orders.status',
-            'customers.name as customer_name',
-            'sales_orders.subtotal',
-            'sales_orders.discount_on_invoice',
-            'sales_orders.tax_amount',
-            'sales_orders.grand_total'
-        )
-        ->orderBy('sales_orders.id', 'desc')
-        ->get();
-
-    return response()->json($orders, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-});
-
-Route::get('/api/customers', function () {
-    $customers = DB::table('customers')
-        ->select('id', 'code', 'name', 'channel', 'sub_channel', 'credit_limit', 'current_credit_used', 'term_of_payment', 'is_active')
-        ->get();
-
-    return response()->json($customers, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-});
-
-Route::get('/api/stocks', function () {
-    $stocks = DB::table('stocks')
-        ->join('warehouses', 'stocks.warehouse_id', '=', 'warehouses.id')
-        ->join('products', 'stocks.product_id', '=', 'products.id')
-        ->select(
-            'warehouses.name as warehouse_name',
-            'products.sku',
-            'products.name as product_name',
-            'stocks.batch_number',
-            'stocks.expiry_date',
-            'stocks.qty_on_hand',
-            'stocks.qty_reserved'
-        )
-        ->orderBy('stocks.expiry_date', 'asc')
-        ->get();
-
-    return response()->json($stocks, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-});
-
-// SaaS Tenant API
-Route::get('/api/v1/tenant/current', function () {
-    $tenant = TenantContext::getTenant();
-    if (!$tenant) {
-        return response()->json(['success' => false, 'message' => 'No active tenant context'], 404);
-    }
-    return response()->json([
-        'success' => true,
-        'tenant' => [
-            'id' => $tenant->id,
-            'code' => $tenant->code,
-            'name' => $tenant->name,
-            'subdomain' => $tenant->subdomain,
-            'status' => $tenant->status,
-            'plan_tier' => $tenant->plan_tier,
-            'quota' => [
-                'max_users' => $tenant->max_users,
-                'max_branches' => $tenant->max_branches,
-                'max_warehouses' => $tenant->max_warehouses,
+            'ar_aging_schedule' => [
+                'current_0_to_30_days' => $agingCurrent,
+                'overdue_31_to_60_days' => $aging31to60,
+                'overdue_61_to_90_days' => $aging61to90,
+                'overdue_over_90_days' => $agingOver90,
+                'total_outstanding_ar' => $agingCurrent + $aging31to60 + $aging61to90 + $agingOver90,
             ],
-        ]
-    ]);
-});
+            'tenant' => TenantContext::getTenant()?->name ?? 'Default Global',
+            'server_time' => now()->toDateTimeString(),
+        ], 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    })->middleware('permission:reports.view');
 
+    Route::get('/api/sales-orders', function () {
+        $orders = SalesOrder::with('customer')
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get()
+            ->map(fn (SalesOrder $o) => [
+                'id' => $o->id,
+                'so_number' => $o->so_number,
+                'order_date' => $o->order_date?->toDateString(),
+                'channel' => $o->channel,
+                'status' => $o->status,
+                'customer_name' => $o->customer?->name ?? '-',
+                'subtotal' => $o->subtotal,
+                'discount_on_invoice' => $o->discount_on_invoice,
+                'tax_amount' => $o->tax_amount,
+                'grand_total' => $o->grand_total,
+            ]);
+
+        return response()->json($orders, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    })->middleware('permission:sales.view');
+
+    Route::get('/api/customers', function () {
+        $customers = Customer::select('id', 'code', 'name', 'channel', 'sub_channel', 'credit_limit', 'current_credit_used', 'term_of_payment', 'is_active')
+            ->limit(200)
+            ->get();
+
+        return response()->json($customers, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    })->middleware('permission:crm.view');
+
+    Route::get('/api/stocks', function () {
+        $stocks = Stock::with(['warehouse', 'product'])
+            ->orderBy('expiry_date', 'asc')
+            ->limit(200)
+            ->get()
+            ->map(fn (Stock $s) => [
+                'warehouse_name' => $s->warehouse?->name ?? '-',
+                'sku' => $s->product?->sku ?? '-',
+                'product_name' => $s->product?->name ?? '-',
+                'batch_number' => $s->batch_number,
+                'expiry_date' => $s->expiry_date?->toDateString(),
+                'qty_on_hand' => $s->qty_on_hand,
+                'qty_reserved' => $s->qty_reserved,
+            ]);
+
+        return response()->json($stocks, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    })->middleware('permission:inventory.view');
+
+    // SaaS Tenant API
+    Route::get('/api/v1/tenant/current', function () {
+        $tenant = TenantContext::getTenant();
+        if (!$tenant) {
+            return response()->json(['success' => false, 'message' => 'Data perusahaan aktif tidak ditemukan.'], 404);
+        }
+        return response()->json([
+            'success' => true,
+            'tenant' => [
+                'id' => $tenant->id,
+                'code' => $tenant->code,
+                'name' => $tenant->name,
+                'subdomain' => $tenant->subdomain,
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'quota' => [
+                    'max_users' => $tenant->max_users,
+                    'max_branches' => $tenant->max_branches,
+                    'max_warehouses' => $tenant->max_warehouses,
+                ],
+            ]
+        ]);
+    });
 });

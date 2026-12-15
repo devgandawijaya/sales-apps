@@ -134,14 +134,14 @@ class InterBranchTransferWorkflowTest extends TestCase
             'is_base_unit' => false,
         ]);
 
-        // Berikan stok awal 100 pcs di Gudang A
+        // Berikan stok awal 2400 pcs (100 Karton @ 24 pcs) di Gudang A
         Stock::withoutGlobalScopes()->create([
             'tenant_id' => $this->tenant->id,
             'warehouse_id' => $this->warehouseA->id,
             'product_id' => $this->product->id,
             'batch_number' => 'LOT-SUSU-2026-X',
             'expiry_date' => Carbon::now()->addMonths(9)->toDateString(),
-            'qty_on_hand' => 100,
+            'qty_on_hand' => 2400,
             'qty_reserved' => 0,
         ]);
     }
@@ -198,11 +198,11 @@ class InterBranchTransferWorkflowTest extends TestCase
         $this->assertEquals('IN_TRANSIT', $transfer->status);
         $this->assertNotNull($transfer->dispatched_at);
 
-        // Check Wh A stock is decremented
+        // Check Wh A stock is decremented by 40 Karton * 24 Pcs = 960 Pcs (2400 - 960 = 1440)
         $stockA = Stock::where('warehouse_id', $this->warehouseA->id)
             ->where('product_id', $this->product->id)
             ->first();
-        $this->assertEquals(60, $stockA->qty_on_hand); // 100 - 40 = 60
+        $this->assertEquals(1440, $stockA->qty_on_hand);
 
         // Check Wh B stock is NOT YET credited! (CRITICAL ISOLATION RULE)
         $stockB = Stock::where('warehouse_id', $this->warehouseB->id)
@@ -210,12 +210,12 @@ class InterBranchTransferWorkflowTest extends TestCase
             ->first();
         $this->assertNull($stockB);
 
-        // Check Wh A has TRANSFER_OUT ledger entry
+        // Check Wh A has TRANSFER_OUT ledger entry in Base UOM (-960)
         $this->assertDatabaseHas('stock_ledger_entries', [
             'warehouse_id' => $this->warehouseA->id,
             'product_id' => $this->product->id,
             'entry_type' => 'TRANSFER_OUT',
-            'qty_change' => -40,
+            'qty_change' => -960,
         ]);
 
         // 5. Receive Transfer at Destination Warehouse B
@@ -237,19 +237,19 @@ class InterBranchTransferWorkflowTest extends TestCase
         $this->assertEquals('COMPLETED', $transfer->status);
         $this->assertNotNull($transfer->received_date);
 
-        // Check Wh B stock is now credited
+        // Check Wh B stock is now credited (40 Karton * 24 Pcs = 960 Pcs)
         $stockB = Stock::where('warehouse_id', $this->warehouseB->id)
             ->where('product_id', $this->product->id)
             ->first();
         $this->assertNotNull($stockB);
-        $this->assertEquals(40, $stockB->qty_on_hand);
+        $this->assertEquals(960, $stockB->qty_on_hand);
 
-        // Check Wh B has TRANSFER_IN ledger entry
+        // Check Wh B has TRANSFER_IN ledger entry in Base UOM (+960)
         $this->assertDatabaseHas('stock_ledger_entries', [
             'warehouse_id' => $this->warehouseB->id,
             'product_id' => $this->product->id,
             'entry_type' => 'TRANSFER_IN',
-            'qty_change' => 40,
+            'qty_change' => 960,
         ]);
     }
 
@@ -298,11 +298,11 @@ class InterBranchTransferWorkflowTest extends TestCase
         $this->assertEquals(45, $transferItem->qty_received);
         $this->assertEquals(-5, $transferItem->discrepancy_qty);
 
-        // Only 45 units credited to warehouse B
+        // Only 45 Karton * 24 Pcs = 1080 Base UOM credited to warehouse B
         $stockB = Stock::where('warehouse_id', $this->warehouseB->id)
             ->where('product_id', $this->product->id)
             ->first();
-        $this->assertEquals(45, $stockB->qty_on_hand);
+        $this->assertEquals(1080, $stockB->qty_on_hand);
     }
 
     public function test_can_reject_transfer_with_mandatory_reason(): void

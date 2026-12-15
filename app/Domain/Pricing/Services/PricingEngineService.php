@@ -37,9 +37,13 @@ class PricingEngineService
         $offInvoiceRebateRate = 0.0;
 
         if ($customer->isModernTrade()) {
-            // Modern Trade: Check Modern Trade Agreement
+            // Modern Trade: Apply ONLY active and date-valid Modern Trade Agreement
             $agreement = $customer->modernTradeAgreement;
-            if ($agreement) {
+            $today = now()->toDateString();
+            if ($agreement
+                && strtoupper((string) $agreement->status) === 'ACTIVE'
+                && (!$agreement->start_date || $agreement->start_date->toDateString() <= $today)
+                && (!$agreement->end_date || $agreement->end_date->toDateString() >= $today)) {
                 $onInvoiceRate = (float) $agreement->on_invoice_discount_rate;
                 $offInvoiceRebateRate = (float) $agreement->off_invoice_rebate_rate;
             }
@@ -50,9 +54,9 @@ class PricingEngineService
         $step2 = $step1 * (1 - ($discountPercent2 / 100));
         $itemDiscountTotal = ($grossAmount - $step2) + $discountNominal;
 
-        // Apply Modern Trade on-invoice discount if applicable
+        // Apply Modern Trade on-invoice discount clamped at >= 0
         if ($onInvoiceRate > 0) {
-            $extraMtDiscount = ($step2 - $discountNominal) * ($onInvoiceRate / 100);
+            $extraMtDiscount = max(0, $step2 - $discountNominal) * ($onInvoiceRate / 100);
             $itemDiscountTotal += $extraMtDiscount;
         }
 
@@ -86,9 +90,17 @@ class PricingEngineService
             ->orderBy('min_quantity', 'desc');
 
         if ($priceListId) {
-            $item = (clone $query)->where('price_list_id', $priceListId)->first();
+            $item = (clone $query)->where('price_list_id', $priceListId)
+                ->whereHas('priceList', function ($q) {
+                    $q->where('is_active', true)
+                      ->where('valid_from', '<=', now())
+                      ->where(function ($w) {
+                          $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
+                      });
+                })
+                ->first();
             if ($item) {
-                return (float) $item->unit_price;
+                return $this->applyPriceListItemDiscount($item);
             }
         }
 
@@ -103,40 +115,67 @@ class PricingEngineService
         })->first();
 
         if ($channelPriceItem) {
-            return (float) $channelPriceItem->unit_price;
+            return $this->applyPriceListItemDiscount($channelPriceItem);
         }
 
-        // Priority 3: Fallback across any active price list for this exact unit
+        // Priority 3: Fallback across any active, date-valid price list for this exact unit
         $anyActivePrice = (clone $query)->whereHas('priceList', function ($q) {
-            $q->where('is_active', true);
+            $q->where('is_active', true)
+              ->where('valid_from', '<=', now())
+              ->where(function ($w) {
+                  $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
+              });
         })->first();
 
         if ($anyActivePrice) {
-            return (float) $anyActivePrice->unit_price;
+            return $this->applyPriceListItemDiscount($anyActivePrice);
         }
 
         // Priority 4: Proportional conversion from another priced unit of this product
         $otherPricedItem = PriceListItem::where('product_id', $product->id)
-            ->whereHas('priceList', fn($q) => $q->where('is_active', true))
+            ->whereHas('priceList', function ($q) {
+                $q->where('is_active', true)
+                  ->where('valid_from', '<=', now())
+                  ->where(function ($w) {
+                      $w->whereNull('valid_to')->orWhere('valid_to', '>=', now());
+                  });
+            })
             ->with('productUnit')
             ->first();
 
         if ($otherPricedItem && $otherPricedItem->productUnit) {
-            $otherFactor = max(1, (int)$otherPricedItem->productUnit->conversion_factor);
-            $basePrice = (float)$otherPricedItem->unit_price / $otherFactor;
-            $currentFactor = max(1, (int)$unit->conversion_factor);
+            $otherFactor = max(1, (int) $otherPricedItem->productUnit->conversion_factor);
+            $basePrice = (float) $otherPricedItem->unit_price / $otherFactor;
+            $currentFactor = max(1, (int) $unit->conversion_factor);
             return round($basePrice * $currentFactor, 2);
         }
 
-        // Priority 5: Cost-Plus markup fallback (Standard COGS + 25% margin)
-        $cogs = (float)($product->cogs_standard ?? $product->cost_price ?? 5000);
-        $currentFactor = max(1, (int)$unit->conversion_factor);
+        // Priority 5: Cost-Plus markup fallback (only when actual cost_price > 0)
+        $cogs = (float) ($product->cost_price ?? 0);
+        $currentFactor = max(1, (int) $unit->conversion_factor);
         if ($cogs > 0) {
             return round($cogs * 1.25 * $currentFactor, 2);
         }
 
-        // Final fallback: If no price or cost found at all, throw exception
+        // Final fallback: Throw PriceNotFoundException when no price or valid cost exists
         throw new PriceNotFoundException($product->sku, $unit->unit_name);
+    }
+
+    /**
+     * Apply item-level tiered price list percentage and nominal discounts cleanly.
+     */
+    protected function applyPriceListItemDiscount(PriceListItem $item): float
+    {
+        $base = (float) $item->unit_price;
+        $pct = (float) ($item->discount_percent ?? 0);
+        $nom = (float) ($item->discount_nominal ?? 0);
+
+        if ($pct <= 0 && $nom <= 0) {
+            return $base;
+        }
+
+        $afterPct = $base * (1 - ($pct / 100));
+        return max(0.0, round($afterPct - $nom, 2));
     }
 }
 

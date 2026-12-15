@@ -12,6 +12,8 @@
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">COMPLETED</span>
                 @elseif($transfer->status === 'IN_TRANSIT')
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 animate-pulse">IN_TRANSIT</span>
+                @elseif($transfer->status === 'RECEIVED_PARTIAL')
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800">RECEIVED_PARTIAL</span>
                 @elseif($transfer->status === 'APPROVED')
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">APPROVED</span>
                 @elseif($transfer->status === 'SUBMITTED')
@@ -24,7 +26,10 @@
             </div>
             <p class="text-sm text-slate-500 mt-1">Dibuat oleh {{ $transfer->creator->name ?? 'User' }} pada {{ $transfer->created_at->format('d M Y H:i') }}.</p>
         </div>
-        <div>
+        <div class="flex items-center gap-2">
+            <a href="{{ route('transfers.print', $transfer->id) }}" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition">
+                🖨️ Cetak Surat Jalan Transfer
+            </a>
             <a href="{{ route('transfers.index') }}" class="text-sm font-semibold text-slate-600 hover:text-slate-800">
                 &larr; Kembali ke Daftar Transfer
             </a>
@@ -66,9 +71,15 @@
                 </form>
 
                 <!-- Reject Modal/Form -->
-                <form action="{{ route('transfers.reject', $transfer->id) }}" method="POST" class="flex gap-2">
+                <form action="{{ route('transfers.reject', $transfer->id) }}" method="POST" class="flex flex-wrap gap-2 items-center">
                     @csrf
-                    <input type="text" name="reason" placeholder="Alasan penolakan..." required class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg w-48">
+                    <select onchange="if(this.value) this.form.querySelector('input[name=reason]').value = this.value" class="text-xs px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white">
+                        <option value="">-- Pilih Alasan Standar --</option>
+                        @foreach($rejectionReasons ?? [] as $rVal => $rLabel)
+                            <option value="{{ $rVal }}">{{ $rLabel }}</option>
+                        @endforeach
+                    </select>
+                    <input type="text" name="reason" placeholder="Alasan penolakan (min. 5 karakter)..." required minlength="5" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg w-52">
                     <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition">
                         ✕ Tolak
                     </button>
@@ -78,8 +89,18 @@
             @if($transfer->isDispatchable())
                 <form action="{{ route('transfers.dispatch', $transfer->id) }}" method="POST" class="flex flex-wrap gap-2 items-center">
                     @csrf
-                    <input type="text" name="driver_name" placeholder="Nama Supir" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg w-36">
-                    <input type="text" name="vehicle_number" placeholder="No. Polisi Armada" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg w-36">
+                    <input type="text" name="driver_name" list="transfer-drivers" placeholder="Nama Supir" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg w-36">
+                    <datalist id="transfer-drivers">
+                        @foreach($recentDrivers ?? [] as $drv)
+                            <option value="{{ $drv }}"></option>
+                        @endforeach
+                    </datalist>
+                    <input type="text" name="vehicle_number" list="transfer-vehicles" placeholder="No. Polisi Armada" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg w-36 uppercase font-mono">
+                    <datalist id="transfer-vehicles">
+                        @foreach($recentVehicles ?? [] as $veh)
+                            <option value="{{ $veh }}"></option>
+                        @endforeach
+                    </datalist>
                     <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm transition">
                         🚚 Berangkatkan (Dispatch & Potong Stok Asal)
                     </button>
@@ -131,7 +152,7 @@
                                         <td class="py-2 text-center font-bold">{{ $item->qty_sent }}</td>
                                         <td class="py-2 text-center">
                                             <input type="hidden" name="items[{{ $idx }}][item_id]" value="{{ $item->id }}">
-                                            <input type="number" name="items[{{ $idx }}][qty_received]" value="{{ $item->qty_sent }}" min="0" class="w-20 text-xs px-2 py-1 border border-slate-300 rounded text-center">
+                                            <input type="number" name="items[{{ $idx }}][qty_received]" value="{{ $item->qty_sent }}" min="0" max="{{ $item->qty_sent }}" required class="w-20 text-xs px-2 py-1 border border-slate-300 rounded text-center">
                                         </td>
                                         <td class="py-2">
                                             <select name="items[{{ $idx }}][condition_status]" class="text-xs border-slate-300 rounded px-2 py-1">

@@ -6,65 +6,83 @@ use App\Domain\Tenant\Models\Tenant;
 use App\Domain\Tenant\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class IdentifyTenantMiddleware
 {
     /**
-     * Handle an incoming request and identify the tenant context.
+     * Handle an incoming request and identify the tenant context securely.
      */
     public function handle(Request $request, Closure $next): Response
     {
         $tenant = $this->resolveTenant($request);
+        $isExemptRoute = $request->is('logout', 'login', 'login/*', 'register-tenant', 'superadmin', 'superadmin/*');
+        $isSuperAdmin = auth()->check() && auth()->user()->isSuperAdmin();
 
         if ($tenant) {
-            // Check if tenant is suspended or expired
-            if ($tenant->isSuspended()) {
-                if ($request->expectsJson()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Layanan tenant Anda ditangguhkan (Suspended). Silakan hubungi Customer Support.'
-                    ], 403);
+            // Check if tenant is suspended or expired (skip blocking on auth/superadmin routes so users can log out or admins can reactivate)
+            if (!$isExemptRoute && !$isSuperAdmin) {
+                if ($tenant->isSuspended()) {
+                    $msg = 'Layanan perusahaan Anda sedang ditangguhkan sementara. Silakan hubungi tim layanan pelanggan kami.';
+                    if ($request->is('api/*') || $request->expectsJson()) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => $msg,
+                        ], 403);
+                    }
+                    abort(403, $msg);
                 }
-                abort(403, 'Layanan tenant Anda ditangguhkan (Suspended). Silakan hubungi Customer Support.');
-            }
 
-            if ($tenant->isExpired()) {
-                if ($request->expectsJson()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Masa langganan atau trial tenant Anda telah berakhir. Silakan perpanjang paket langganan Anda.'
-                    ], 402);
+                if ($tenant->isExpired()) {
+                    $msg = 'Masa berlaku langganan atau uji coba perusahaan Anda telah berakhir. Silakan perpanjang paket untuk melanjutkan.';
+                    if ($request->is('api/*') || $request->expectsJson()) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => $msg,
+                        ], 402);
+                    }
+                    abort(403, $msg);
                 }
             }
 
             TenantContext::setTenant($tenant);
         }
 
-        $response = $next($request);
-
-        return $response;
+        return $next($request);
     }
 
     /**
-     * Resolve tenant from request parameters.
+     * Resolve tenant safely without allowing cross-tenant header hijacking.
      */
     protected function resolveTenant(Request $request): ?Tenant
     {
-        // 1. Check from header (API / Integration)
+        // 1. Authenticated regular users are STRICTLY pinned to their own tenant (prevents X-Tenant-ID hijacking)
+        if (auth()->check()) {
+            $user = auth()->user();
+            if (!$user->isSuperAdmin() && $user->tenant_id) {
+                return $user->tenant;
+            }
+        }
+
+        // 2. Header lookup (allowed for API pre-auth or SuperAdmin inspection) — UUID-safe for PostgreSQL
         $headerIdentifier = $request->header('X-Tenant-Domain') ?? $request->header('X-Tenant-ID');
         if ($headerIdentifier) {
-            $tenant = Tenant::where('subdomain', $headerIdentifier)
-                ->orWhere('id', $headerIdentifier)
-                ->orWhere('code', $headerIdentifier)
-                ->first();
+            $tenant = Tenant::where(function ($q) use ($headerIdentifier) {
+                $q->where('subdomain', $headerIdentifier)
+                    ->orWhere('code', $headerIdentifier);
+
+                if (Str::isUuid($headerIdentifier)) {
+                    $q->orWhere('id', $headerIdentifier);
+                }
+            })->first();
 
             if ($tenant) {
                 return $tenant;
             }
         }
 
-        // 2. Check from Subdomain (e.g. {tenant}.localhost or {tenant}.domain.com)
+        // 3. Check from Subdomain (e.g. {tenant}.domain.com)
         $host = $request->getHost();
         $parts = explode('.', $host);
         if (count($parts) > 1 && !in_array($parts[0], ['www', 'app', 'api', 'localhost', '127'])) {
@@ -75,13 +93,12 @@ class IdentifyTenantMiddleware
             }
         }
 
-        // 3. Check from authenticated user
+        // 4. Fallback to authenticated SuperAdmin's assigned tenant
         if (auth()->check() && auth()->user()->tenant_id) {
             return auth()->user()->tenant;
         }
 
-        // 4. Default fallback: Pick the first active tenant
-        return Tenant::where('status', 'active')->orWhere('status', 'trial')->first();
+        // 5. Public default fallback (only for unauthenticated landing/login pages)
+        return Tenant::whereIn('status', ['active', 'trial'])->first();
     }
 }
-

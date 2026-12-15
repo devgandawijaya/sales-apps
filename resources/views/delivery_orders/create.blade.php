@@ -73,22 +73,35 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Supir / Kurir *</label>
-                        <input type="text" name="driver_name" value="{{ old('driver_name') }}" required placeholder="Contoh: Budi Santoso"
+                        <input type="text" name="driver_name" list="recent-do-drivers" value="{{ old('driver_name') }}" required placeholder="Pilih atau ketik nama supir..."
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <datalist id="recent-do-drivers">
+                            @foreach($recentDrivers ?? [] as $drv)
+                                <option value="{{ $drv }}"></option>
+                            @endforeach
+                        </datalist>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Plat Kendaraan *</label>
-                        <input type="text" name="vehicle_plate_number" value="{{ old('vehicle_plate_number') }}" required placeholder="Contoh: B 9482 SXZ"
+                        <input type="text" name="vehicle_plate_number" list="recent-do-plates" value="{{ old('vehicle_plate_number') }}" required placeholder="Contoh: B 9482 SXZ"
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono uppercase">
+                        <datalist id="recent-do-plates">
+                            @foreach($recentPlates ?? [] as $plate)
+                                <option value="{{ $plate }}"></option>
+                            @endforeach
+                        </datalist>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Metode Pengiriman *</label>
+                        @php
+                            $defaultDeliveryType = old('delivery_type', ($selectedOrder?->channel === 'MT') ? 'CENTRAL_DC' : 'DIRECT_STORE');
+                        @endphp
                         <select name="delivery_type" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
-                            <option value="DIRECT_STORE">Kirim Langsung ke Toko (Direct Store Delivery)</option>
-                            <option value="CENTRAL_DC">Kirim ke Distribution Center (Central DC)</option>
-                            <option value="CANVASS_DIRECT">Serah Terima Kanvas Mobil</option>
+                            <option value="DIRECT_STORE" {{ $defaultDeliveryType === 'DIRECT_STORE' ? 'selected' : '' }}>Kirim Langsung ke Toko (Direct Store Delivery)</option>
+                            <option value="CENTRAL_DC" {{ $defaultDeliveryType === 'CENTRAL_DC' ? 'selected' : '' }}>Kirim ke Distribution Center (Central DC)</option>
+                            <option value="CANVASS_DIRECT" {{ $defaultDeliveryType === 'CANVASS_DIRECT' ? 'selected' : '' }}>Serah Terima Kanvas Mobil</option>
                         </select>
                     </div>
 

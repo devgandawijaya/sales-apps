@@ -9,9 +9,15 @@
             <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Peringatan Kadaluwarsa & Audit FEFO</h1>
             <p class="text-sm text-slate-500 mt-1">Sistem deteksi dini stok mendekati expired (Near-Expiry & Dead Stock Monitoring).</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('inventory.expiry-alerts.export', request()->query()) }}" class="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl shadow-sm transition">
+                📥 Unduh CSV
+            </a>
+            <a href="{{ route('inventory.expiry-alerts.print', request()->query()) }}" target="_blank" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition">
+                🖨️ Cetak Laporan
+            </a>
             <a href="{{ route('inventory.ledger') }}" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition">
-                &larr; Lihat Buku Besar Stok
+                &larr; Buku Besar Stok
             </a>
         </div>
     </div>
@@ -33,29 +39,44 @@
             </span>
         </div>
         <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Batch Peringatan (< 90 Hari)</span>
+            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Batch Peringatan (&lt; {{ $threshold }} Hari)</span>
             <span class="text-xl font-bold text-amber-600 mt-1 block">
                 {{ $alerts->count() }} Batch
             </span>
         </div>
     </div>
 
-    <!-- Filter Bar -->
+    <!-- Auto-Filter Bar -->
     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-        <form action="{{ route('inventory.expiry-alerts') }}" method="GET" class="flex flex-wrap gap-3 items-center">
-            <select name="warehouse_id" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
+        <form action="{{ route('inventory.expiry-alerts') }}" method="GET" data-auto-filter class="flex flex-wrap gap-3 items-center">
+            <input type="text" name="search" value="{{ $search ?? request('search') }}" placeholder="Ketik otomatis cari produk, SKU, atau batch..."
+                   class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 w-56">
+
+            <select name="warehouse_id" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white">
                 <option value="">Semua Gudang</option>
                 @foreach($warehouses as $wh)
                     <option value="{{ $wh->id }}" {{ $warehouseId == $wh->id ? 'selected' : '' }}>{{ $wh->name }}</option>
                 @endforeach
             </select>
 
-            <select name="threshold" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
-                <option value="30" {{ $threshold == 30 ? 'selected' : '' }}>Mendekati Expired (< 30 Hari)</option>
-                <option value="60" {{ $threshold == 60 ? 'selected' : '' }}>Mendekati Expired (< 60 Hari)</option>
-                <option value="90" {{ $threshold == 90 ? 'selected' : '' }}>Mendekati Expired (< 90 Hari)</option>
-                <option value="180" {{ $threshold == 180 ? 'selected' : '' }}>Mendekati Expired (< 180 Hari)</option>
+            <select name="severity" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white">
+                <option value="">Semua Tingkat Urgensi</option>
+                <option value="EXPIRED" {{ ($severity ?? '') === 'EXPIRED' ? 'selected' : '' }}>EXPIRED (Sudah Kadaluwarsa)</option>
+                <option value="CRITICAL" {{ ($severity ?? '') === 'CRITICAL' ? 'selected' : '' }}>CRITICAL (H-30)</option>
+                <option value="WARNING" {{ ($severity ?? '') === 'WARNING' ? 'selected' : '' }}>WARNING (H-60)</option>
+                <option value="NOTICE" {{ ($severity ?? '') === 'NOTICE' ? 'selected' : '' }}>NOTICE (H-90+)</option>
             </select>
+
+            <select name="threshold" class="text-xs px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white">
+                <option value="30" {{ $threshold == 30 ? 'selected' : '' }}>Mendekati Expired (&lt; 30 Hari)</option>
+                <option value="60" {{ $threshold == 60 ? 'selected' : '' }}>Mendekati Expired (&lt; 60 Hari)</option>
+                <option value="90" {{ $threshold == 90 ? 'selected' : '' }}>Mendekati Expired (&lt; 90 Hari)</option>
+                <option value="180" {{ $threshold == 180 ? 'selected' : '' }}>Mendekati Expired (&lt; 180 Hari)</option>
+            </select>
+
+            @if(request()->anyFilled(['search', 'warehouse_id', 'severity']) || $threshold != 90)
+                <a href="{{ route('inventory.expiry-alerts') }}" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold text-slate-600">Reset</a>
+            @endif
         </form>
     </div>
 
@@ -74,6 +95,7 @@
                         <th class="py-3 px-4 text-center">Stok On Hand</th>
                         <th class="py-3 px-4 text-center">Stok Bebas</th>
                         <th class="py-3 px-4 text-right">Nilai Batch</th>
+                        <th class="py-3 px-4">Rekomendasi Tindakan</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -96,13 +118,16 @@
                             </td>
                             <td class="py-3 px-4 text-center font-bold text-slate-800">{{ $alert['qty_on_hand'] }}</td>
                             <td class="py-3 px-4 text-center font-bold text-emerald-700">{{ $alert['qty_available'] }}</td>
-                            <td class="py-3 px-4 text-right font-mono font-semibold text-slate-800">
+                            <td class="py-3 px-4 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
                                 Rp {{ number_format($alert['stock_value'], 0, ',', '.') }}
+                            </td>
+                            <td class="py-3 px-4 text-[11px] text-slate-600 max-w-xs">
+                                {{ $alert['recommended_action'] ?? '-' }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="py-8 text-center text-slate-400">Tidak ada batch produk mendekati masa kadaluwarsa pada kriteria ini.</td>
+                            <td colspan="10" class="py-8 text-center text-slate-400">Tidak ada batch produk mendekati masa kadaluwarsa pada kriteria ini.</td>
                         </tr>
                     @endforelse
                 </tbody>

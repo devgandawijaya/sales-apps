@@ -122,6 +122,41 @@
                     <span class="text-slate-700">{{ $tenant->created_at->format('d M Y') }}</span>
                 </div>
             </div>
+
+            @if(auth()->user()?->hasPermission('tenants', 'edit') || auth()->user()?->isSuperAdmin() || auth()->user()?->isCompanyOwner())
+                <form action="{{ route('tenant.settings.update') }}" method="POST" class="pt-4 border-t border-slate-100 space-y-3 text-xs">
+                    @csrf
+                    @method('PUT')
+                    <div class="font-bold text-slate-800">Perbarui Identitas Perusahaan</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block font-semibold text-slate-600 mb-1">Nama Legal Perusahaan *</label>
+                            <input type="text" name="name" value="{{ old('name', $tenant->name) }}" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">Custom Domain (Opsional)</label>
+                            <input type="text" name="custom_domain" value="{{ old('custom_domain', $tenant->custom_domain) }}" placeholder="erp.perusahaan.co.id" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">NPWP Perusahaan</label>
+                            <input type="text" name="tax_id_npwp" value="{{ old('tax_id_npwp', $primaryCompany->tax_id_npwp ?? '') }}" placeholder="01.234.567.8-012.000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">Telepon Kantor</label>
+                            <input type="tel" name="company_phone" value="{{ old('company_phone', $primaryCompany->phone ?? '') }}" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">Alamat Kantor Pusat</label>
+                            <input type="text" name="company_address" value="{{ old('company_address', $primaryCompany->address ?? '') }}" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition">
+                            Simpan Perubahan Profil
+                        </button>
+                    </div>
+                </form>
+            @endif
         </div>
 
         <!-- Subscription & Billing Summary -->

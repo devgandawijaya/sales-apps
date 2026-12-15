@@ -19,8 +19,9 @@ class SuperAdminController extends Controller
         $trialTenants = Tenant::where('status', 'trial')->count();
         $suspendedTenants = Tenant::where('status', 'suspended')->count();
 
-        // Calculate MRR (Monthly Recurring Revenue)
+        // Calculate MRR strictly from active PAID tenants (exclude unpaid trial accounts)
         $mrr = (float) Tenant::join('subscriptions', 'tenants.id', '=', 'subscriptions.tenant_id')
+            ->where('tenants.status', 'active')
             ->where('subscriptions.status', 'active')
             ->sum('subscriptions.amount');
         $arr = $mrr * 12;
@@ -41,50 +42,75 @@ class SuperAdminController extends Controller
     }
 
     /**
-     * List all tenants.
+     * List all tenants with unscoped relation counts so SuperAdmin sees true metrics for every tenant.
      */
     public function tenants(Request $request)
     {
-        $query = Tenant::with(['currentSubscription.plan', 'users', 'branches', 'warehouses']);
+        $query = Tenant::with([
+            'currentSubscription.plan',
+            'users' => fn($q) => $q->withoutGlobalScopes(),
+            'branches' => fn($q) => $q->withoutGlobalScopes(),
+            'warehouses' => fn($q) => $q->withoutGlobalScopes(),
+        ]);
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
         if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('name', 'like', "%{$request->search}%")
-                    ->orWhere('subdomain', 'like', "%{$request->search}%")
-                    ->orWhere('code', 'like', "%{$request->search}%");
+            $search = '%' . strtolower($request->search) . '%';
+            $query->where(function ($q) use ($search) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(subdomain) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(code) LIKE ?', [$search]);
             });
         }
 
-        $tenants = $query->latest()->paginate(15);
+        $tenants = $query->latest()->paginate(15)->withQueryString();
 
         return view('superadmin.tenants.index', compact('tenants'));
     }
 
     /**
-     * Show detail of a tenant.
+     * Show detail of a tenant (bypassing TenantScope on child relations).
      */
     public function showTenant(string $id)
     {
-        $tenant = Tenant::with(['companies', 'branches', 'warehouses', 'users', 'subscriptions.plan'])->findOrFail($id);
+        $tenant = Tenant::with([
+            'companies' => fn($q) => $q->withoutGlobalScopes(),
+            'branches' => fn($q) => $q->withoutGlobalScopes(),
+            'warehouses' => fn($q) => $q->withoutGlobalScopes(),
+            'users' => fn($q) => $q->withoutGlobalScopes(),
+            'subscriptions.plan',
+        ])->findOrFail($id);
+
         $plans = SubscriptionPlan::where('is_active', true)->get();
 
         return view('superadmin.tenants.show', compact('tenant', 'plans'));
     }
 
     /**
-     * Toggle Tenant Status (Suspend / Activate).
+     * Toggle Tenant Status (Suspend / Activate / Trial / Expired).
      */
     public function toggleStatus(Request $request, string $id)
     {
+        $validated = $request->validate([
+            'status' => 'required|in:active,trial,suspended,expired',
+        ]);
+
         $tenant = Tenant::findOrFail($id);
-        $newStatus = $request->input('status', 'suspended');
+        $newStatus = $validated['status'];
 
         $oldStatus = $tenant->status;
         $tenant->update(['status' => $newStatus]);
+
+        $statusLabels = [
+            'active' => 'Aktif',
+            'trial' => 'Uji Coba',
+            'suspended' => 'Ditangguhkan',
+            'expired' => 'Kedaluwarsa',
+        ];
+        $statusText = $statusLabels[$newStatus] ?? $newStatus;
 
         AuditLoggerService::log(
             action: 'TENANT_STATUS_CHANGED',
@@ -95,7 +121,7 @@ class SuperAdminController extends Controller
             tenantId: $tenant->id
         );
 
-        return redirect()->back()->with('success', "Status tenant {$tenant->name} berhasil diubah menjadi {$newStatus}.");
+        return redirect()->back()->with('success', "Status perusahaan {$tenant->name} berhasil diubah menjadi {$statusText}.");
     }
 
     /**
@@ -123,7 +149,6 @@ class SuperAdminController extends Controller
             tenantId: $tenant->id
         );
 
-        return redirect()->back()->with('success', "Batas kuota tenant {$tenant->name} berhasil diperbarui.");
+        return redirect()->back()->with('success', "Batas kuota perusahaan {$tenant->name} berhasil diperbarui.");
     }
 }
-

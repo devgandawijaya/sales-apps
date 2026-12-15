@@ -57,8 +57,11 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Mata Uang <span class="text-rose-500">*</span></label>
-                    <input type="text" name="currency" value="{{ old('currency', 'IDR') }}" required
-                           class="w-full px-3.5 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <select name="currency" required class="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach(\App\Support\MasterOptions::CURRENCIES as $code => $label)
+                            <option value="{{ $code }}" {{ old('currency', 'IDR') === $code ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>

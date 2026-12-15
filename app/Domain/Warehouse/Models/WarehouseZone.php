@@ -34,8 +34,7 @@ class WarehouseZone extends Model
 
     public function bins(): HasMany
     {
-        return $this->hasMany(WarehouseBin::class, 'warehouse_id', 'warehouse_id')
-            ->where('zone', $this->code);
+        return $this->hasMany(WarehouseBin::class, 'warehouse_zone_id');
     }
 }
 

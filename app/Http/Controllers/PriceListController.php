@@ -6,8 +6,12 @@ use App\Domain\Pricing\Models\PriceList;
 use App\Domain\Pricing\Models\PriceListItem;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductUnit;
+use App\Domain\Tenant\TenantContext;
+use App\Support\MasterOptions;
+use App\Support\SpreadsheetHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PriceListController extends Controller
 {
@@ -19,11 +23,31 @@ class PriceListController extends Controller
             $query->where('channel_type', $request->channel_type);
         }
 
+        if ($request->filled('status')) {
+            if ($request->status === 'active') {
+                $query->where('is_active', true);
+            } elseif ($request->status === 'inactive') {
+                $query->where('is_active', false);
+            }
+        }
+
+        if ($request->filled('valid_date')) {
+            $date = $request->valid_date;
+            $query->where('valid_from', '<=', $date)
+                ->where(function ($w) use ($date) {
+                    $w->whereNull('valid_to')->orWhere('valid_to', '>=', $date);
+                });
+        }
+
         if ($request->filled('search')) {
             $search = '%' . strtolower($request->search) . '%';
             $query->where(function ($q) use ($search) {
                 $q->whereRaw('LOWER(name) LIKE ?', [$search])
-                  ->orWhereRaw('LOWER(code) LIKE ?', [$search]);
+                  ->orWhereRaw('LOWER(code) LIKE ?', [$search])
+                  ->orWhereHas('items.product', function ($pq) use ($search) {
+                      $pq->whereRaw('LOWER(name) LIKE ?', [$search])
+                         ->orWhereRaw('LOWER(sku) LIKE ?', [$search]);
+                  });
             });
         }
 
@@ -32,7 +56,7 @@ class PriceListController extends Controller
         $stats = [
             'total' => PriceList::count(),
             'active' => PriceList::where('is_active', true)->count(),
-            'total_items' => PriceListItem::count(),
+            'total_items' => PriceListItem::whereHas('priceList')->count(),
             'gt_count' => PriceList::where('channel_type', 'GT')->count(),
             'mt_count' => PriceList::where('channel_type', 'MT')->count(),
         ];
@@ -47,16 +71,27 @@ class PriceListController extends Controller
 
     public function store(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
+        $codeUnique = $tenantId
+            ? Rule::unique('price_lists', 'code')->where('tenant_id', $tenantId)
+            : Rule::unique('price_lists', 'code');
+
+        $request->merge([
+            'code' => strtoupper(trim((string) $request->input('code', ''))),
+            'currency' => strtoupper(trim((string) $request->input('currency', 'IDR'))),
+        ]);
+
         $validated = $request->validate([
-            'code' => 'required|string|max:30|unique:price_lists,code',
+            'code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9\-_]+$/', $codeUnique],
             'name' => 'required|string|max:100',
             'channel_type' => 'required|in:GT,MT,WHOLESALE,RETAIL,ALL',
-            'currency' => 'required|string|max:10',
+            'currency' => ['required', 'string', Rule::in(array_keys(MasterOptions::CURRENCIES))],
             'valid_from' => 'required|date',
             'valid_to' => 'nullable|date|after_or_equal:valid_from',
         ]);
 
         $priceList = PriceList::create([
+            'tenant_id' => \App\Domain\Tenant\TenantContext::getTenantId(),
             'code' => strtoupper(trim($validated['code'])),
             'name' => trim($validated['name']),
             'channel_type' => $validated['channel_type'],
@@ -101,12 +136,21 @@ class PriceListController extends Controller
     public function update(Request $request, $id)
     {
         $priceList = PriceList::findOrFail($id);
+        $tenantId = TenantContext::getTenantId();
+        $codeUnique = $tenantId
+            ? Rule::unique('price_lists', 'code')->where('tenant_id', $tenantId)->ignore($id)
+            : Rule::unique('price_lists', 'code')->ignore($id);
+
+        $request->merge([
+            'code' => strtoupper(trim((string) $request->input('code', ''))),
+            'currency' => strtoupper(trim((string) $request->input('currency', 'IDR'))),
+        ]);
 
         $validated = $request->validate([
-            'code' => 'required|string|max:30|unique:price_lists,code,' . $id,
+            'code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9\-_]+$/', $codeUnique],
             'name' => 'required|string|max:100',
             'channel_type' => 'required|in:GT,MT,WHOLESALE,RETAIL,ALL',
-            'currency' => 'required|string|max:10',
+            'currency' => ['required', 'string', Rule::in(array_keys(MasterOptions::CURRENCIES))],
             'valid_from' => 'required|date',
             'valid_to' => 'nullable|date|after_or_equal:valid_from',
             'is_active' => 'required|boolean',
@@ -130,11 +174,16 @@ class PriceListController extends Controller
     {
         $priceList = PriceList::findOrFail($id);
 
+        $tenantId = TenantContext::getTenantId();
         $validated = $request->validate([
-            'product_id' => 'required|exists:products,id',
+            'product_id' => $tenantId
+                ? ['required', Rule::exists('products', 'id')->where('tenant_id', $tenantId)]
+                : ['required', 'exists:products,id'],
             'product_unit_id' => 'required|exists:product_units,id',
             'min_quantity' => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
+            'discount_percent' => 'nullable|numeric|min:0|max:100',
+            'discount_nominal' => 'nullable|numeric|min:0',
         ]);
 
         // Verifikasi bahwa unit milik produk yang dipilih
@@ -151,11 +200,133 @@ class PriceListController extends Controller
             ],
             [
                 'unit_price' => $validated['unit_price'],
+                'discount_percent' => (float) ($validated['discount_percent'] ?? 0),
+                'discount_nominal' => (float) ($validated['discount_nominal'] ?? 0),
             ]
         );
 
         return redirect()->route('price-lists.show', $priceList->id)
             ->with('success', "Harga produk berhasil disimpan ke dalam daftar harga {$priceList->name}.");
+    }
+
+    public function downloadItemsImportTemplate(int $id)
+    {
+        $priceList = PriceList::findOrFail($id);
+        $sampleProduct = Product::with('units')->where('is_active', true)->first();
+        $sku = $sampleProduct?->sku ?? 'PRD-CONTOH-01';
+        $baseUom = $sampleProduct?->base_uom ?? 'PCS';
+        $pkgUom = $sampleProduct?->units->firstWhere('is_base_unit', false)?->unit_name ?? 'DUS';
+
+        $headers = ['sku', 'unit_name', 'min_quantity', 'unit_price', 'discount_percent', 'discount_nominal'];
+        $rows = [
+            [$sku, $baseUom, 1, 15000, 0, 0],
+            [$sku, $pkgUom, 5, 340000, 2.5, 0],
+        ];
+
+        $binary = SpreadsheetHelper::buildXlsxBinary($headers, $rows);
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="Template_Harga_' . $priceList->code . '.xlsx"',
+        ]);
+    }
+
+    public function importItemsExcel(Request $request, int $id)
+    {
+        $priceList = PriceList::findOrFail($id);
+
+        $request->validate([
+            'import_file' => 'required|file|mimes:xlsx,csv,txt|max:5120',
+        ]);
+
+        $file = $request->file('import_file');
+        try {
+            $parsed = SpreadsheetHelper::readFile($file->getRealPath(), $file->getClientOriginalExtension());
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        if (empty($parsed['rows'])) {
+            return back()->with('error', 'Berkas import kosong atau tidak memiliki baris data.');
+        }
+
+        $productsBySku = Product::with('units')->get()->keyBy(fn ($p) => strtoupper(trim($p->sku)));
+
+        $inserted = 0;
+        $updated = 0;
+        $errors = [];
+
+        foreach ($parsed['rows'] as $row) {
+            $rowNum = $row['_row_number'] ?? '?';
+            $sku = strtoupper(trim($row['sku'] ?? ''));
+            $unitName = strtoupper(trim($row['unit_name'] ?? ''));
+            $minQty = (int) ($row['min_quantity'] ?? 1);
+            $priceRaw = str_replace([',', 'Rp', ' '], '', (string) ($row['unit_price'] ?? ''));
+            $discPct = (float) ($row['discount_percent'] ?? 0);
+            $discNom = (float) str_replace([',', 'Rp', ' '], '', (string) ($row['discount_nominal'] ?? '0'));
+
+            $rowErrors = [];
+            $product = $productsBySku->get($sku);
+            if (!$product) {
+                $rowErrors[] = "SKU '{$sku}' tidak ditemukan di katalog produk";
+            }
+
+            $unit = $product
+                ? $product->units->first(fn ($u) => strtoupper(trim($u->unit_name)) === $unitName)
+                : null;
+            if ($product && !$unit) {
+                $rowErrors[] = "Satuan '{$unitName}' belum terdaftar pada produk {$sku}";
+            }
+            if ($minQty < 1) {
+                $rowErrors[] = 'min_quantity minimal 1';
+            }
+            if ($priceRaw === '' || !is_numeric($priceRaw) || (float) $priceRaw < 0) {
+                $rowErrors[] = 'unit_price harus berupa angka >= 0';
+            }
+            if ($discPct < 0 || $discPct > 100) {
+                $rowErrors[] = 'discount_percent harus antara 0 sampai 100';
+            }
+            if ($discNom < 0) {
+                $rowErrors[] = 'discount_nominal tidak boleh negatif';
+            }
+
+            if (!empty($rowErrors)) {
+                $errors[] = "Baris {$rowNum} ({$sku}/{$unitName}): " . implode('; ', $rowErrors);
+                continue;
+            }
+
+            $existing = PriceListItem::where('price_list_id', $priceList->id)
+                ->where('product_id', $product->id)
+                ->where('product_unit_id', $unit->id)
+                ->where('min_quantity', $minQty)
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'unit_price' => (float) $priceRaw,
+                    'discount_percent' => $discPct,
+                    'discount_nominal' => $discNom,
+                ]);
+                $updated++;
+            } else {
+                PriceListItem::create([
+                    'price_list_id' => $priceList->id,
+                    'product_id' => $product->id,
+                    'product_unit_id' => $unit->id,
+                    'min_quantity' => $minQty,
+                    'unit_price' => (float) $priceRaw,
+                    'discount_percent' => $discPct,
+                    'discount_nominal' => $discNom,
+                ]);
+                $inserted++;
+            }
+        }
+
+        $summary = "Import Daftar Harga selesai: {$inserted} item baru, {$updated} diperbarui, " . count($errors) . ' baris gagal.';
+
+        return redirect()->route('price-lists.show', $priceList->id)
+            ->with($inserted + $updated > 0 ? 'success' : 'warning', $summary)
+            ->with('import_errors', $errors);
     }
 
     public function destroyItem($id, $itemId)

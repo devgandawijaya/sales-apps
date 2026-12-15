@@ -80,6 +80,45 @@ class RbacService
         }
     }
 
+    public const MODULE_LABELS_ID = [
+        'tenants' => 'Pengaturan Perusahaan',
+        'organization' => 'Cabang & Gudang',
+        'users' => 'Pengguna & Hak Akses',
+        'crm' => 'Data Pelanggan',
+        'customers' => 'Data Pelanggan',
+        'products' => 'Katalog Produk & Harga',
+        'sales' => 'Penjualan & Pesanan',
+        'inventory' => 'Stok & Persediaan',
+        'warehouse' => 'Gudang & Pengiriman',
+        'finance' => 'Keuangan & Piutang',
+        'reports' => 'Laporan & Ekspor',
+        'audit' => 'Jejak Audit',
+    ];
+
+    public const ACTION_LABELS_ID = [
+        'view' => 'melihat data',
+        'create' => 'membuat data baru',
+        'edit' => 'mengubah data',
+        'delete' => 'menghapus data',
+        'approve' => 'menyetujui transaksi',
+        'reject' => 'menolak transaksi',
+        'export' => 'mengekspor data',
+        'print' => 'mencetak dokumen',
+        'cancel' => 'membatalkan transaksi',
+        'adjust_stock' => 'menyesuaikan stok',
+        'manage_settings' => 'mengelola pengaturan',
+    ];
+
+    public static function getModuleLabel(string $module): string
+    {
+        return self::MODULE_LABELS_ID[$module] ?? ucfirst($module);
+    }
+
+    public static function getActionLabel(string $action): string
+    {
+        return self::ACTION_LABELS_ID[$action] ?? $action;
+    }
+
     /**
      * Check if a user has a specific permission.
      */
@@ -90,16 +129,26 @@ class RbacService
             return true;
         }
 
+        // Normalize crm <-> customers alias so DB permissions and route checks always align
+        $moduleAliases = match ($module) {
+            'crm', 'customers' => ['crm', 'customers'],
+            default => [$module],
+        };
+
         // Check across all user's assigned roles
         foreach ($user->roles as $role) {
-            if ($role->hasPermission($module, $action)) {
-                return true;
+            foreach ($moduleAliases as $alias) {
+                if ($role->hasPermission($alias, $action)) {
+                    return true;
+                }
             }
         }
 
         // Check fallback role_title for backward compatibility
-        if ($this->checkLegacyRolePermission($user->role_title, $module, $action)) {
-            return true;
+        foreach ($moduleAliases as $alias) {
+            if ($this->checkLegacyRolePermission($user->role_title, $alias, $action)) {
+                return true;
+            }
         }
 
         return false;
@@ -120,27 +169,27 @@ class RbacService
             return true;
         }
 
-        if ($role === 'COMPANY_OWNER') {
-            return true;
+        if (in_array($role, ['COMPANY_OWNER', 'DIRECTOR', 'ADMIN', 'TENANT_ADMIN'])) {
+            return $module !== 'tenants' || in_array($action, ['view', 'manage_settings']);
         }
 
-        if ($role === 'BRANCH_MANAGER') {
-            return in_array($module, ['organization', 'sales', 'inventory', 'customers', 'reports', 'finance'])
-                && in_array($action, ['view', 'create', 'edit', 'approve', 'reject', 'export', 'print']);
+        if (in_array($role, ['BRANCH_MANAGER', 'REGIONAL_MANAGER', 'SALES_MANAGER', 'SALES_SUPERVISOR'])) {
+            return in_array($module, ['organization', 'sales', 'inventory', 'warehouse', 'crm', 'customers', 'products', 'reports', 'finance'])
+                && in_array($action, ['view', 'create', 'edit', 'approve', 'reject', 'export', 'print', 'adjust_stock']);
         }
 
-        if ($role === 'SALES_ADMIN' || $role === 'KAM_MT' || $role === 'SALESMAN_GT') {
-            return in_array($module, ['sales', 'customers', 'products', 'reports'])
+        if (in_array($role, ['SALES_ADMIN', 'KAM_MT', 'SALESMAN_GT', 'SALESMAN_CANVASS', 'SALESMAN'])) {
+            return in_array($module, ['sales', 'crm', 'customers', 'products', 'reports'])
                 && in_array($action, ['view', 'create', 'edit', 'print', 'export']);
         }
 
-        if ($role === 'WAREHOUSE_KEEPER') {
+        if (in_array($role, ['WAREHOUSE_KEEPER', 'WAREHOUSE_MANAGER', 'LOGISTICS_DISPATCHER', 'DRIVER'])) {
             return in_array($module, ['inventory', 'warehouse', 'products', 'reports'])
-                && in_array($action, ['view', 'create', 'edit', 'adjust_stock', 'print']);
+                && in_array($action, ['view', 'create', 'edit', 'approve', 'reject', 'adjust_stock', 'print', 'export']);
         }
 
-        if ($role === 'FINANCE') {
-            return in_array($module, ['finance', 'sales', 'customers', 'reports'])
+        if (in_array($role, ['FINANCE', 'FINANCE_HO', 'FINANCE_BRANCH', 'AR_STAFF', 'ACCOUNTING'])) {
+            return in_array($module, ['finance', 'sales', 'crm', 'customers', 'reports'])
                 && in_array($action, ['view', 'create', 'edit', 'approve', 'reject', 'print', 'export']);
         }
 

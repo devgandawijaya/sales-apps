@@ -28,6 +28,12 @@
             <p class="text-xs text-slate-500 mt-2">Daftarkan perusahaan Anda untuk mendapatkan akses instan ke sistem manajemen multi-cabang, multi-gudang, dan operasional GT/MT.</p>
         </div>
 
+        @if(session('error'))
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                {{ session('error') }}
+            </div>
+        @endif
+
         @if($errors->any())
             <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
                 {{ $errors->first() }}
@@ -50,8 +56,8 @@
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Subdomain Kerja (Workspace) *</label>
                         <div class="flex items-center">
-                            <input type="text" name="subdomain" value="{{ old('subdomain') }}" required placeholder="sumber-pangan"
-                                   class="flex-1 px-3.5 py-2.5 text-xs rounded-l-xl border border-r-0 border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none font-mono">
+                            <input type="text" name="subdomain" id="tenantSubdomainInput" value="{{ old('subdomain') }}" required placeholder="sumber-pangan" pattern="[a-z0-9\-]+"
+                                   class="flex-1 px-3.5 py-2.5 text-xs rounded-l-xl border border-r-0 border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none font-mono lowercase">
                             <span class="px-3 py-2.5 bg-slate-100 border border-slate-300 text-slate-500 text-xs rounded-r-xl font-mono">.app</span>
                         </div>
                     </div>
@@ -63,16 +69,53 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Kota Kantor Pusat *</label>
-                        <input type="text" name="city" value="{{ old('city', 'Jakarta Pusat') }}" required
-                               class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Provinsi *</label>
+                        @php $provList = $provincesAndCities ?? \App\Support\MasterOptions::PROVINCES_AND_CITIES; @endphp
+                        <select name="province" id="tenantProvinceSelect" required
+                                class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                            @foreach($provList as $provName => $cityList)
+                                <option value="{{ $provName }}" {{ old('province', 'DKI Jakarta') === $provName ? 'selected' : '' }}>{{ $provName }}</option>
+                            @endforeach
+                        </select>
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Provinsi *</label>
-                        <input type="text" name="province" value="{{ old('province', 'DKI Jakarta') }}" required
-                               class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Kota Kantor Pusat *</label>
+                        <select name="city" id="tenantCitySelect" required
+                                class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        </select>
                     </div>
+
+                    <script>
+                    (function () {
+                        const provMap = @json($provList);
+                        const provSel = document.getElementById('tenantProvinceSelect');
+                        const citySel = document.getElementById('tenantCitySelect');
+                        const subInput = document.getElementById('tenantSubdomainInput');
+                        const initialCity = @json(old('city', 'Jakarta Pusat'));
+
+                        function syncCities() {
+                            const cities = provMap[provSel.value] || [];
+                            citySel.innerHTML = '';
+                            cities.forEach(function (c) {
+                                const opt = document.createElement('option');
+                                opt.value = c;
+                                opt.textContent = c;
+                                if (c === initialCity) opt.selected = true;
+                                citySel.appendChild(opt);
+                            });
+                        }
+
+                        if (subInput) {
+                            subInput.addEventListener('input', function () {
+                                this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+                            });
+                        }
+
+                        provSel.addEventListener('change', syncCities);
+                        syncCities();
+                    })();
+                    </script>
 
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Kantor Pusat *</label>
@@ -117,14 +160,10 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Pilihan Paket Awal</label>
-                        <select name="plan_code" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                            @foreach($plans as $plan)
-                                <option value="{{ $plan->code }}" {{ $plan->tier === 'trial' ? 'selected' : '' }}>
-                                    {{ $plan->name }} (Maks. {{ $plan->max_users }} user, {{ $plan->max_branches }} cabang)
-                                </option>
-                            @endforeach
-                        </select>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Paket Awal Pendaftaran</label>
+                        <div class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-blue-200 bg-blue-50 text-blue-800 font-semibold">
+                            Uji Coba Gratis 14 Hari (Aktivasi paket berbayar tersedia melalui admin setelah pendaftaran)
+                        </div>
                     </div>
                 </div>
             </div>

@@ -16,7 +16,7 @@
 <body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex">
 
     <!-- Sidebar Navigation -->
-    <aside class="w-64 bg-slate-900 border-r border-slate-800 text-slate-300 flex flex-col shrink-0 sticky top-0 h-screen hidden md:flex">
+    <aside id="appSidebar" class="w-64 bg-slate-900 border-r border-slate-800 text-slate-300 flex flex-col shrink-0 fixed md:sticky inset-y-0 left-0 z-50 h-screen hidden md:flex">
         <!-- Logo & Branding -->
         <div class="h-16 flex items-center px-6 border-b border-slate-800 space-x-3">
             <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/30 text-white font-extrabold text-base">
@@ -123,6 +123,12 @@
                 <span>Gudang & Stok Barang</span>
             </a>
 
+            <a href="{{ route('warehouses.index') }}" 
+               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('warehouses.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 21h18M4 10h16M5 6l7-3 7 3M6 10v11M18 10v11M10 14h4v7h-4z"/></svg>
+                <span>Master Data Gudang</span>
+            </a>
+
             <a href="{{ route('transfers.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('transfers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
@@ -178,15 +184,15 @@
                 <span>Jejak Audit (Audit Log)</span>
             </a>
 
-            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Halaman Web & Publik</div>
-
-            <a href="{{ route('landing-settings.index') }}" 
-               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('landing-settings.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                <span>Pengaturan Landing Page</span>
-            </a>
-
             @if(auth()->check() && auth()->user()->isSuperAdmin())
+                <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Halaman Web & Publik</div>
+
+                <a href="{{ route('landing-settings.index') }}" 
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('landing-settings.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span>Pengaturan Landing Page</span>
+                </a>
+
                 <div class="pt-4 text-[10px] uppercase font-bold text-purple-400 px-3 pb-2 tracking-wider">Super Admin SaaS</div>
                 <a href="{{ route('superadmin.dashboard') }}" 
                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition bg-purple-900/40 hover:bg-purple-800/60 text-purple-200 border border-purple-800/60">
@@ -224,6 +230,9 @@
         <!-- Top Navbar -->
         <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-8 sticky top-0 z-40 shadow-sm">
             <div class="flex items-center space-x-3">
+                <button type="button" onclick="document.getElementById('appSidebar').classList.toggle('hidden')" class="md:hidden p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100" aria-label="Menu Navigasi">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
                 <h2 class="text-base sm:text-lg font-bold text-slate-800">@yield('page_title', 'SaaS Distribution')</h2>
             </div>
 
@@ -253,8 +262,8 @@
             </div>
         </header>
 
-        <!-- Flash Messages -->
-        <div class="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4">
+        <!-- Flash & Validation Messages -->
+        <div class="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4 space-y-2">
             @if(session('success'))
             <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium flex items-center justify-between shadow-sm">
                 <span>{{ session('success') }}</span>
@@ -262,10 +271,38 @@
             </div>
             @endif
 
+            @if(session('info'))
+            <div class="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs sm:text-sm font-medium flex items-center justify-between shadow-sm">
+                <span>{{ session('info') }}</span>
+                <span class="font-bold text-blue-600 cursor-pointer" onclick="this.parentElement.remove()">✕</span>
+            </div>
+            @endif
+
+            @if(session('warning'))
+            <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-medium flex items-center justify-between shadow-sm">
+                <span>{{ session('warning') }}</span>
+                <span class="font-bold text-amber-600 cursor-pointer" onclick="this.parentElement.remove()">✕</span>
+            </div>
+            @endif
+
             @if(session('error'))
             <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium flex items-center justify-between shadow-sm">
                 <span>{{ session('error') }}</span>
                 <span class="font-bold text-rose-600 cursor-pointer" onclick="this.parentElement.remove()">✕</span>
+            </div>
+            @endif
+
+            @if($errors->any())
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium shadow-sm">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="font-bold">Mohon periksa kembali isian formulir Anda:</span>
+                    <span class="font-bold text-rose-600 cursor-pointer" onclick="this.parentElement.parentElement.remove()">✕</span>
+                </div>
+                <ul class="list-disc list-inside space-y-0.5 text-xs">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
             </div>
             @endif
         </div>
@@ -282,5 +319,111 @@
         </footer>
     </div>
 
+    <script>
+    (function () {
+        // Global Auto-Filter with 350ms debounce for text inputs & instant submit on select/date
+        document.querySelectorAll('form[data-auto-filter]').forEach(function (form) {
+            let timer = null;
+            form.querySelectorAll('input[type="text"], input[type="search"]').forEach(function (inp) {
+                if (inp.hasAttribute('data-warehouse-autocomplete-input')) return;
+                inp.addEventListener('input', function () {
+                    clearTimeout(timer);
+                    timer = setTimeout(function () { form.submit(); }, 350);
+                });
+            });
+            form.querySelectorAll('select, input[type="date"]').forEach(function (el) {
+                el.addEventListener('change', function () { form.submit(); });
+            });
+        });
+
+        // Global Warehouse Autocomplete component (debounced API search + loading state + hidden ID sync)
+        document.querySelectorAll('[data-warehouse-autocomplete]').forEach(function (wrapper) {
+            const input = wrapper.querySelector('[data-warehouse-autocomplete-input]');
+            const hidden = wrapper.querySelector('[data-warehouse-autocomplete-value]');
+            const dropdown = wrapper.querySelector('[data-warehouse-autocomplete-list]');
+            const clearBtn = wrapper.querySelector('[data-warehouse-autocomplete-clear]');
+            const endpoint = wrapper.dataset.endpoint || '/api/warehouses/search';
+            const autoSubmit = wrapper.dataset.autoSubmit === 'true';
+            if (!input || !hidden || !dropdown) return;
+
+            let debounce = null;
+            let controller = null;
+
+            function renderItems(items) {
+                dropdown.innerHTML = '';
+                if (!items.length) {
+                    dropdown.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">Gudang tidak ditemukan.</div>';
+                    dropdown.classList.remove('hidden');
+                    return;
+                }
+                items.forEach(function (wh) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full text-left px-3 py-2 text-xs hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-slate-50 last:border-0';
+                    btn.innerHTML = `<div><span class="font-bold text-slate-800">${wh.code}</span> - <span class="text-slate-700">${wh.name}</span><span class="block text-[10px] text-slate-400">${wh.branch_name || ''} • ${wh.type}</span></div>`;
+                    btn.addEventListener('click', function () {
+                        hidden.value = wh.id;
+                        input.value = `${wh.code} - ${wh.name}`;
+                        dropdown.classList.add('hidden');
+                        if (clearBtn) clearBtn.classList.remove('hidden');
+                        hidden.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (autoSubmit && input.form) input.form.submit();
+                    });
+                    dropdown.appendChild(btn);
+                });
+                dropdown.classList.remove('hidden');
+            }
+
+            async function fetchWarehouses(q) {
+                if (controller) controller.abort();
+                controller = new AbortController();
+                dropdown.innerHTML = '<div class="px-3 py-2 text-xs text-blue-600 animate-pulse">Mencari gudang...</div>';
+                dropdown.classList.remove('hidden');
+                try {
+                    const res = await fetch(`${endpoint}?q=${encodeURIComponent(q)}`, {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                        signal: controller.signal
+                    });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+                    renderItems(Array.isArray(data) ? data : (data.data || []));
+                } catch (err) {
+                    if (err.name !== 'AbortError') {
+                        dropdown.innerHTML = '<div class="px-3 py-2 text-xs text-rose-500">Gagal memuat daftar gudang.</div>';
+                    }
+                }
+            }
+
+            input.addEventListener('input', function () {
+                const q = this.value.trim();
+                if (q === '') {
+                    hidden.value = '';
+                    if (clearBtn) clearBtn.classList.add('hidden');
+                }
+                clearTimeout(debounce);
+                debounce = setTimeout(function () { fetchWarehouses(q); }, 250);
+            });
+
+            input.addEventListener('focus', function () {
+                fetchWarehouses(this.value.trim());
+            });
+
+            if (clearBtn) {
+                clearBtn.addEventListener('click', function () {
+                    input.value = '';
+                    hidden.value = '';
+                    clearBtn.classList.add('hidden');
+                    dropdown.classList.add('hidden');
+                    hidden.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (autoSubmit && input.form) input.form.submit();
+                });
+            }
+
+            document.addEventListener('click', function (e) {
+                if (!wrapper.contains(e.target)) dropdown.classList.add('hidden');
+            });
+        });
+    })();
+    </script>
 </body>
 </html>

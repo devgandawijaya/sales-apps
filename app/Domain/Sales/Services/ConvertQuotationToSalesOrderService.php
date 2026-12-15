@@ -23,14 +23,24 @@ class ConvertQuotationToSalesOrderService
      */
     public function execute(SalesQuotation $quotation, int $warehouseId, ?string $poNumberMt = null): SalesOrder
     {
-        if (!$quotation->isConvertible()) {
-            throw new InvalidArgumentException("Penawaran #{$quotation->quotation_number} sudah tidak dapat diproses menjadi pesanan (Status: {$quotation->status}).");
-        }
-
         return DB::transaction(function () use ($quotation, $warehouseId, $poNumberMt) {
+            /** @var SalesQuotation $lockedQuotation */
+            $lockedQuotation = SalesQuotation::with('items')
+                ->where('id', $quotation->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedQuotation->isExpired()) {
+                throw new InvalidArgumentException("Penawaran #{$lockedQuotation->quotation_number} sudah melewati batas masa berlaku sehingga tidak dapat diproses.");
+            }
+
+            if (!$lockedQuotation->isConvertible()) {
+                throw new InvalidArgumentException("Penawaran #{$lockedQuotation->quotation_number} sudah tidak dapat diproses menjadi pesanan.");
+            }
+
             // Build item DTOs with frozen price snapshot from quotation
             $itemDTOs = [];
-            foreach ($quotation->items as $item) {
+            foreach ($lockedQuotation->items as $item) {
                 $itemDTOs[] = new SalesOrderItemDTO(
                     productId: $item->product_id,
                     productUnitId: $item->product_unit_id,
@@ -42,17 +52,17 @@ class ConvertQuotationToSalesOrderService
                 );
             }
 
-            $orderType = $quotation->channel === 'MT' ? 'MODERN_TRADE_PO' : 'TAKING_ORDER';
+            $orderType = $lockedQuotation->channel === 'MT' ? 'MODERN_TRADE_PO' : 'TAKING_ORDER';
 
             $createOrderDto = new CreateSalesOrderDTO(
-                branchId: $quotation->branch_id,
-                customerId: $quotation->customer_id,
-                salesmanId: $quotation->salesman_id,
+                branchId: $lockedQuotation->branch_id,
+                customerId: $lockedQuotation->customer_id,
+                salesmanId: $lockedQuotation->salesman_id,
                 warehouseId: $warehouseId,
                 orderDate: now()->toDateString(),
                 orderType: $orderType,
                 poNumberMt: $poNumberMt,
-                notes: "Dikonversi dari Penawaran Harga #{$quotation->quotation_number}. " . ($quotation->notes ?? ''),
+                notes: "Dikonversi dari Penawaran Harga #{$lockedQuotation->quotation_number}. " . ($lockedQuotation->notes ?? ''),
                 items: $itemDTOs
             );
 
@@ -60,21 +70,21 @@ class ConvertQuotationToSalesOrderService
             $salesOrder = $this->createSalesOrderService->execute($createOrderDto);
 
             // Link quotation to sales order
-            $quotation->update([
+            $lockedQuotation->update([
                 'status' => 'CONVERTED_TO_SO',
                 'converted_sales_order_id' => $salesOrder->id,
             ]);
 
             $salesOrder->update([
-                'quotation_id' => $quotation->id,
+                'quotation_id' => $lockedQuotation->id,
             ]);
 
             AuditLoggerService::log(
                 action: 'QUOTATION_CONVERTED_TO_SO',
                 entityType: 'SalesQuotation',
-                entityId: (string) $quotation->id,
+                entityId: (string) $lockedQuotation->id,
                 newValues: [
-                    'quotation_number' => $quotation->quotation_number,
+                    'quotation_number' => $lockedQuotation->quotation_number,
                     'sales_order_id' => $salesOrder->id,
                     'so_number' => $salesOrder->so_number,
                 ]

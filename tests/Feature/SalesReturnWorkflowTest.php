@@ -171,22 +171,22 @@ class SalesReturnWorkflowTest extends TestCase
         $this->assertEquals('APPROVED', $approvedReturn->status);
         $this->assertEquals($this->user->id, $approvedReturn->approved_by);
 
-        // Check that stock in quarantine warehouse increased by 5
+        // Check that stock in quarantine warehouse increased by 5 Dus * 20 Pcs = 100 Base UOM
         $stock = Stock::where('warehouse_id', $this->badWarehouse->id)
             ->where('product_id', $this->product->id)
             ->where('batch_number', 'LOT-WAF-2026-X1')
             ->first();
 
-        $this->assertEquals(5, $stock->qty_on_hand);
+        $this->assertEquals(100, $stock->qty_on_hand);
 
-        // Check stock ledger recorded an IN entry
+        // Check stock ledger recorded a RETURN_BAD_STOCK entry with accurate Base UOM conversion
         $ledgerEntry = StockLedgerEntry::where('reference_type', 'SALES_RETURN')
             ->where('reference_id', $return->id)
             ->first();
 
         $this->assertNotNull($ledgerEntry);
-        $this->assertEquals('IN', $ledgerEntry->entry_type);
-        $this->assertEquals(5, $ledgerEntry->qty_change);
+        $this->assertEquals('RETURN_BAD_STOCK', $ledgerEntry->entry_type);
+        $this->assertEquals(100, $ledgerEntry->qty_change);
 
         // Customer's credit used should be decremented by 750,000 (credit note)
         $this->customer->refresh();

@@ -4,7 +4,6 @@ namespace App\Domain\Sales\Services;
 
 use App\Domain\Sales\Models\DeliveryOrder;
 use App\Domain\Sales\Models\Invoice;
-use App\Domain\Sales\Models\SalesOrder;
 use App\Domain\Security\Services\AuditLoggerService;
 use App\Domain\Tenant\TenantContext;
 use Carbon\Carbon;
@@ -14,7 +13,7 @@ use InvalidArgumentException;
 class GenerateInvoiceService
 {
     /**
-     * Generate Invoice from a Delivery Order or Sales Order.
+     * Generate Invoice from a dispatched or delivered Delivery Order.
      */
     public function execute(
         int $deliveryOrderId,
@@ -27,14 +26,19 @@ class GenerateInvoiceService
             /** @var DeliveryOrder $deliveryOrder */
             $deliveryOrder = DeliveryOrder::with(['salesOrder.customer', 'branch'])
                 ->where('id', $deliveryOrderId)
+                ->lockForUpdate()
                 ->firstOrFail();
+
+            if (!in_array($deliveryOrder->status, ['DISPATCHED', 'DELIVERED'])) {
+                throw new InvalidArgumentException("Faktur hanya dapat dibuat untuk Surat Jalan yang sudah diberangkatkan atau diterima pelanggan.");
+            }
 
             $order = $deliveryOrder->salesOrder;
             if (!$order) {
-                throw new InvalidArgumentException("Surat Jalan tidak memiliki referensi Sales Order valid.");
+                throw new InvalidArgumentException("Surat Jalan tidak memiliki referensi pesanan yang valid.");
             }
 
-            // Check if already invoiced
+            // Idempotent check: return existing invoice if already billed
             $existingInvoice = Invoice::where('delivery_order_id', $deliveryOrderId)->first();
             if ($existingInvoice) {
                 return $existingInvoice;
@@ -49,7 +53,7 @@ class GenerateInvoiceService
             $taxInvoiceNumber = $this->generateTaxInvoiceNumber();
 
             $invoice = Invoice::create([
-                'tenant_id' => $tenantId,
+                'tenant_id' => $tenantId ?? $deliveryOrder->tenant_id,
                 'branch_id' => $deliveryOrder->branch_id,
                 'customer_id' => $order->customer_id,
                 'sales_order_id' => $order->id,
@@ -84,20 +88,37 @@ class GenerateInvoiceService
 
     protected function generateInvoiceNumber(int $branchId): string
     {
-        $prefix = 'INV-' . date('Ym') . '-';
-        $count = Invoice::withoutGlobalScopes()
-            ->where('branch_id', $branchId)
+        $prefix = sprintf('INV-B%d-%s-', $branchId, date('Ym'));
+        $latest = Invoice::withoutGlobalScopes()
             ->where('invoice_number', 'like', $prefix . '%')
-            ->count() + 1;
+            ->orderByDesc('id')
+            ->value('invoice_number');
 
-        return $prefix . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
+        $nextSeq = 1;
+        if ($latest) {
+            $parts = explode('-', $latest);
+            $nextSeq = ((int) end($parts)) + 1;
+        }
+
+        do {
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $exists = Invoice::withoutGlobalScopes()->where('invoice_number', $candidate)->exists();
+            $nextSeq++;
+        } while ($exists);
+
+        return $candidate;
     }
 
     protected function generateTaxInvoiceNumber(): string
     {
-        // Indonesian Standard e-Faktur NSFP format: 010.000-26.XXXXXXXX
-        $randSuffix = str_pad((string) mt_rand(1, 99999999), 8, '0', STR_PAD_LEFT);
-        return '010.000-26.' . $randSuffix;
+        // Indonesian Standard e-Faktur NSFP format: 010.000-YY.XXXXXXXX
+        $yearTwoDigits = date('y');
+        do {
+            $randSuffix = str_pad((string) mt_rand(1, 99999999), 8, '0', STR_PAD_LEFT);
+            $candidate = "010.000-{$yearTwoDigits}.{$randSuffix}";
+            $exists = Invoice::withoutGlobalScopes()->where('tax_invoice_number', $candidate)->exists();
+        } while ($exists);
+
+        return $candidate;
     }
 }
-

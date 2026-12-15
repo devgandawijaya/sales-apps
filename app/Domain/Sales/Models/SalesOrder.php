@@ -9,6 +9,7 @@ use App\Domain\Tenant\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class SalesOrder extends Model
 {
@@ -99,8 +100,20 @@ class SalesOrder extends Model
         return $this->hasMany(Invoice::class, 'sales_order_id');
     }
 
-    public function returns(): HasMany
+    public function approvalHistories(): HasMany
     {
-        return $this->hasMany(SalesReturn::class, 'sales_order_id');
+        return $this->hasMany(SalesOrderApprovalHistory::class, 'sales_order_id');
+    }
+
+    public function returns(): HasManyThrough
+    {
+        return $this->hasManyThrough(
+            SalesReturn::class,
+            Invoice::class,
+            'sales_order_id',
+            'invoice_id',
+            'id',
+            'id'
+        );
     }
 }

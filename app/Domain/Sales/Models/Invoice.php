@@ -72,5 +72,10 @@ class Invoice extends Model
     {
         return $this->hasMany(PaymentAllocation::class, 'invoice_id');
     }
+
+    public function salesReturns(): HasMany
+    {
+        return $this->hasMany(SalesReturn::class, 'invoice_id');
+    }
 }
 

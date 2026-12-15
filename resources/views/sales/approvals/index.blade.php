@@ -75,9 +75,10 @@
                             </td>
                             <td class="py-3.5 px-4">
                                 @php
-                                    $used = $order->customer?->current_credit_used ?? 0;
-                                    $limit = $order->customer?->credit_limit ?? 0;
-                                    $isExceeded = $limit > 0 && ($used + $order->grand_total) > $limit;
+                                    $used = (float) ($order->customer?->current_credit_used ?? 0);
+                                    $limit = (float) ($order->customer?->credit_limit ?? 0);
+                                    // current_credit_used already includes PENDING_APPROVAL orders (avoid double-counting)
+                                    $isExceeded = $limit > 0 && $used > $limit;
                                 @endphp
                                 @if($isExceeded)
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
@@ -93,8 +94,8 @@
                                 <div class="flex items-center justify-end space-x-2">
                                     <form action="{{ route('sales.approvals.approve', $order->id) }}" method="POST">
                                         @csrf
-                                        <input type="hidden" name="force_override" value="1">
                                         @if($isExceeded)
+                                            <input type="hidden" name="force_override" value="1">
                                             <button type="submit" 
                                                     title="Setujui dengan Otorisasi / Dispensasi Pimpinan"
                                                     class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition">
@@ -151,8 +152,16 @@
         <form id="rejectForm" action="" method="POST" class="space-y-4">
             @csrf
             <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Alasan Penolakan *</label>
-                <textarea name="reason" rows="3" required placeholder="Contoh: Plafon kredit toko habis, diskon melebihi toleransi maksimal 5%..."
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Alasan Penolakan *</label>
+                <select id="rejectReasonPreset" onchange="if(this.value) document.getElementById('rejectReasonInput').value = this.value;"
+                        class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-rose-600 focus:outline-none mb-2">
+                    <option value="">-- Pilih Alasan Standar Penolakan --</option>
+                    @foreach(\App\Support\MasterOptions::SO_REJECTION_REASONS as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan Penolakan *</label>
+                <textarea name="reason" id="rejectReasonInput" rows="3" minlength="5" maxlength="500" required placeholder="Pilih alasan standar di atas atau lengkapi keterangan..."
                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-600 focus:outline-none"></textarea>
             </div>
 

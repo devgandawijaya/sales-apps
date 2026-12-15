@@ -51,32 +51,47 @@
         </div>
     </div>
 
-    <!-- Filter & Search -->
+    <!-- Auto-Filter & Search -->
     <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-        <form method="GET" action="{{ route('price-lists.index') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div class="sm:col-span-6">
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama atau kode daftar harga..."
+        <form method="GET" action="{{ route('price-lists.index') }}" data-auto-filter class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-4">
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Ketik otomatis cari nama, kode, atau SKU produk..."
                        class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
             </div>
 
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-3">
                 <select name="channel_type" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
                     <option value="">Semua Saluran Distribusi</option>
                     <option value="GT" {{ request('channel_type') === 'GT' ? 'selected' : '' }}>General Trade (GT)</option>
                     <option value="MT" {{ request('channel_type') === 'MT' ? 'selected' : '' }}>Modern Trade (MT)</option>
                     <option value="WHOLESALE" {{ request('channel_type') === 'WHOLESALE' ? 'selected' : '' }}>Grosir / Agen Besar</option>
                     <option value="RETAIL" {{ request('channel_type') === 'RETAIL' ? 'selected' : '' }}>Retail / Eceran</option>
+                    <option value="ALL" {{ request('channel_type') === 'ALL' ? 'selected' : '' }}>Semua Saluran (Umum)</option>
                 </select>
             </div>
 
-            <div class="sm:col-span-2 flex gap-2">
-                <button type="submit" class="flex-1 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition">
-                    Filter
-                </button>
-                @if(request()->anyFilled(['search', 'channel_type']))
-                    <a href="{{ route('price-lists.index') }}" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs hover:bg-slate-200 transition text-center">
+            <div class="sm:col-span-2">
+                <select name="status" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                    <option value="">Semua Status</option>
+                    <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Aktif</option>
+                    <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Nonaktif</option>
+                </select>
+            </div>
+
+            <div class="sm:col-span-2">
+                <input type="date" name="valid_date" value="{{ request('valid_date') }}" title="Tanggal Efektif Berlaku"
+                       class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+            </div>
+
+            <div class="sm:col-span-1 flex gap-1">
+                @if(request()->anyFilled(['search', 'channel_type', 'status', 'valid_date']))
+                    <a href="{{ route('price-lists.index') }}" class="w-full py-2 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs hover:bg-slate-200 transition text-center">
                         Reset
                     </a>
+                @else
+                    <button type="submit" class="w-full py-2 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition">
+                        Cari
+                    </button>
                 @endif
             </div>
         </form>

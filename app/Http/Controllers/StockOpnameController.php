@@ -6,8 +6,11 @@ use App\Domain\Inventory\Models\StockOpname;
 use App\Domain\Inventory\Services\StockOpnameService;
 use App\Domain\Organization\Models\Branch;
 use App\Domain\Organization\Models\Warehouse;
+use App\Domain\Tenant\TenantContext;
+use App\Support\MasterOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class StockOpnameController extends Controller
 {
@@ -28,7 +31,7 @@ class StockOpnameController extends Controller
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        $opnames = $query->paginate(15);
+        $opnames = $query->paginate(15)->withQueryString();
         $warehouses = Warehouse::where('is_active', true)->get();
 
         return view('inventory.opname.index', compact('opnames', 'warehouses'));
@@ -36,22 +39,31 @@ class StockOpnameController extends Controller
 
     public function create()
     {
-        $branches = Branch::all();
-        $warehouses = Warehouse::where('is_active', true)->get();
+        $branches = Branch::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'branch_id', 'code', 'name', 'type']);
 
         return view('inventory.opname.create', compact('branches', 'warehouses'));
     }
 
     public function store(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
         $validated = $request->validate([
-            'branch_id' => 'required|exists:branches,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
+            'branch_id' => $tenantId ? ['required', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:branches,id'],
+            'warehouse_id' => $tenantId ? ['required', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:warehouses,id'],
             'title' => 'required|string|max:150',
             'count_type' => 'required|in:CYCLE_COUNT,WALL_TO_WALL,SPOT_CHECK',
             'blind_count' => 'nullable|boolean',
             'notes' => 'nullable|string|max:500',
         ]);
+
+        // Ensure chosen warehouse belongs to chosen branch
+        $warehouse = Warehouse::find($validated['warehouse_id']);
+        if ($warehouse && (int) $warehouse->branch_id !== (int) $validated['branch_id']) {
+            return back()->withInput()->withErrors([
+                'warehouse_id' => 'Gudang yang dipilih tidak berada di bawah kantor cabang tersebut.',
+            ]);
+        }
 
         $userId = Auth::id() ?? 1;
 
@@ -78,7 +90,10 @@ class StockOpnameController extends Controller
         $opname = StockOpname::with(['branch', 'warehouse', 'items.product', 'creator', 'approver'])
             ->findOrFail($id);
 
-        return view('inventory.opname.show', compact('opname'));
+        $opnameReasons = MasterOptions::OPNAME_REASONS;
+        $rejectionReasons = MasterOptions::OPNAME_REJECTION_REASONS;
+
+        return view('inventory.opname.show', compact('opname', 'opnameReasons', 'rejectionReasons'));
     }
 
     public function recordCount(Request $request, int $id)
@@ -87,7 +102,7 @@ class StockOpnameController extends Controller
             'items' => 'required|array|min:1',
             'items.*.item_id' => 'required|exists:stock_opname_items,id',
             'items.*.physical_qty' => 'required|integer|min:0',
-            'items.*.reason_code' => 'nullable|string|max:50',
+            'items.*.reason_code' => ['nullable', 'string', Rule::in(array_keys(MasterOptions::OPNAME_REASONS))],
             'items.*.notes' => 'nullable|string|max:255',
         ]);
 
@@ -129,6 +144,14 @@ class StockOpnameController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', \App\Support\HumanError::translate($e, 'Penolakan pemeriksaan stok belum berhasil'));
         }
+    }
+
+    public function print(int $id)
+    {
+        $opname = StockOpname::with(['branch', 'warehouse', 'items.product', 'creator', 'approver'])
+            ->findOrFail($id);
+
+        return view('inventory.opname.print', compact('opname'));
     }
 }
 

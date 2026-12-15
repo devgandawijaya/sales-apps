@@ -1,37 +1,146 @@
 @extends('layouts.app')
 
-@section('title', 'Rute Sales & Kunjungan Toko (GT)')
-@section('page_title', 'Beat Plan & Check-In Salesman GT')
+@section('title', 'Jadwal Kunjungan Toko & Rute Sales')
+@section('page_title', 'Mapping Rute Salesman & Kunjungan Toko')
 
 @section('content')
 <div class="space-y-6">
 
-    <!-- Rute / Beat Plan Cards -->
-    <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+    <!-- Header & Quick Links -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h3 class="text-sm font-bold text-slate-900">Rencana Kunjungan Terjadwal (Beat Plan)</h3>
-            <p class="text-xs text-slate-500">Jadwal rute harian salesman Taking Order dan Kanvas wilayah Jabodetabek & Cabang</p>
+            <h3 class="text-base font-bold text-slate-900">Mapping Kunjungan Toko & Jadwal Salesman</h3>
+            <p class="text-xs text-slate-500">Pemetaan salesman, daftar toko terhubung ke Master Pelanggan/Toko, hari kunjungan, frekuensi, dan urutan rute.</p>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('customers.index') }}" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                🏪 Master Data Toko (Pelanggan) &rarr;
+            </a>
+            <button type="button" onclick="document.getElementById('modalCreateRoute').classList.remove('hidden')"
+                    class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition">
+                + Buat Jadwal Rute Baru
+            </button>
+        </div>
+    </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            @forelse($routes as $r)
-            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="font-bold text-slate-900 text-sm">{{ $r->route_name }}</span>
-                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        {{ $r->day_of_week }}
-                    </span>
+    <!-- Auto-Filter Bar -->
+    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+        <form method="GET" action="{{ route('routes.index') }}" data-auto-filter class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-5">
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Ketik otomatis cari nama rute, kode rute, atau salesman..."
+                       class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+            <div class="sm:col-span-3">
+                <select name="salesman_id" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
+                    <option value="">Semua Salesman</option>
+                    @foreach($salesmen as $sm)
+                        <option value="{{ $sm->id }}" {{ request('salesman_id') == $sm->id ? 'selected' : '' }}>{{ $sm->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="sm:col-span-3">
+                <select name="day_of_week" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-600">
+                    <option value="">Semua Hari Kunjungan</option>
+                    @foreach($daysOfWeek as $dayCode => $dayLabel)
+                        <option value="{{ $dayCode }}" {{ request('day_of_week') === $dayCode ? 'selected' : '' }}>{{ $dayLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="sm:col-span-1">
+                @if(request()->anyFilled(['search', 'salesman_id', 'day_of_week']))
+                    <a href="{{ route('routes.index') }}" class="block w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold text-center">Reset</a>
+                @else
+                    <button type="submit" class="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Filter</button>
+                @endif
+            </div>
+        </form>
+    </div>
+
+    <!-- Rute / Beat Plan & Daftar Toko Terpetakan -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        @forelse($routes as $r)
+            @php
+                $stores = $mappedStoresByRoute->get($r->id, collect());
+                $dayIndo = $daysOfWeek[$r->day_of_week] ?? $r->day_of_week;
+                $freqIndo = $visitFrequencies[$r->visit_frequency] ?? $r->visit_frequency;
+            @endphp
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                <div class="p-5 bg-slate-50/70 border-b border-slate-100 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span class="font-mono text-[10px] font-bold text-blue-600">{{ $r->route_code }}</span>
+                            <h4 class="font-extrabold text-slate-900 text-sm">{{ $r->route_name }}</h4>
+                        </div>
+                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            {{ $dayIndo }}
+                        </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                        <span>Salesman: <b class="text-slate-900">{{ $r->salesman_name }}</b></span>
+                        <span>Cabang: <b class="text-slate-800">{{ $r->branch_name }}</b></span>
+                        <span>Frekuensi: <b class="text-indigo-700">{{ $freqIndo }}</b></span>
+                    </div>
                 </div>
-                <p class="text-xs text-slate-600">Salesman: <b class="text-slate-800">{{ $r->salesman_name }}</b> • Cabang: {{ $r->branch_name }}</p>
-                <div class="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200">
-                    <span>Frekuensi: <b class="text-slate-800">{{ $r->visit_frequency }}</b> (Kode: {{ $r->route_code }})</span>
-                    <span class="text-emerald-600 font-semibold">Status: Aktif</span>
+
+                <!-- Daftar Toko pada Rute -->
+                <div class="p-4 flex-1 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Daftar Toko Kunjungan ({{ $stores->count() }} Toko)</span>
+                    </div>
+
+                    @if($stores->isNotEmpty())
+                        <div class="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+                            @foreach($stores as $st)
+                                <div class="p-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 text-xs">
+                                    <div class="flex items-start gap-2.5 min-w-0">
+                                        <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-800 font-extrabold text-[11px] flex items-center justify-center shrink-0">
+                                            {{ $st->sequence_order }}
+                                        </span>
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5">
+                                                <a href="{{ route('customers.show', $st->customer_id) }}" class="font-bold text-slate-900 hover:text-blue-600 truncate">{{ $st->customer_name }}</a>
+                                                <span class="px-1.5 py-0.2 rounded text-[9px] font-bold {{ $st->channel === 'MT' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700' }}">{{ $st->channel }}</span>
+                                            </div>
+                                            <div class="text-[10px] text-slate-400 truncate">{{ $st->customer_code }} • {{ $st->city }} — {{ $st->address }}</div>
+                                        </div>
+                                    </div>
+                                    <form action="{{ route('routes.customers.detach', [$r->id, $st->customer_id]) }}" method="POST" onsubmit="return confirm('Keluarkan toko ini dari rute?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" title="Keluarkan dari rute" class="p-1 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 text-xs">✕</button>
+                                    </form>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400">
+                            Belum ada toko dipetakan ke rute ini. Tambahkan toko di bawah.
+                        </div>
+                    @endif
+                </div>
+
+                <!-- Form Mapping Toko ke Rute -->
+                <div class="p-3.5 bg-slate-50 border-t border-slate-100">
+                    <form action="{{ route('routes.customers.attach', $r->id) }}" method="POST" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        @csrf
+                        <select name="customer_id" required class="flex-1 text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                            <option value="">+ Pilih Toko dari Master Pelanggan...</option>
+                            @foreach($customers as $c)
+                                <option value="{{ $c->id }}">{{ $c->code }} - {{ $c->name }} ({{ $c->channel }} • {{ $c->city }})</option>
+                            @endforeach
+                        </select>
+                        <input type="number" name="sequence_order" value="{{ $stores->count() + 1 }}" min="1" title="Urutan Kunjungan" class="w-16 text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-center font-bold">
+                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap">
+                            Petakan
+                        </button>
+                    </form>
                 </div>
             </div>
-            @empty
-            <div class="p-4 text-xs text-slate-500 col-span-2 text-center">Belum ada rute terdaftar.</div>
-            @endforelse
-        </div>
+        @empty
+            <div class="lg:col-span-2 bg-white p-10 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+                Belum ada jadwal kunjungan rute terdaftar. Klik <b>+ Buat Jadwal Rute Baru</b> untuk memulai.
+            </div>
+        @endforelse
     </div>
 
     <!-- Riwayat Kunjungan & Geo-Tagging -->
@@ -39,7 +148,7 @@
         <div class="p-5 border-b border-slate-100 flex items-center justify-between">
             <div>
                 <h3 class="text-sm font-bold text-slate-900">Aktivitas Kunjungan Toko Real-Time</h3>
-                <p class="text-xs text-slate-500">Log check-in GPS, waktu tatap muka, dan konversi Taking Order</p>
+                <p class="text-xs text-slate-500">Log check-in GPS, waktu tatap muka, dan hasil kunjungan salesman</p>
             </div>
             <span class="text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-bold border border-blue-200">
                 GPS Geofence Verified
@@ -52,9 +161,9 @@
                     <tr>
                         <th class="py-3.5 px-6">Waktu Check-In</th>
                         <th class="py-3.5 px-6">Pelanggan / Toko</th>
-                        <th class="py-3.5 px-6">Salesman GT</th>
+                        <th class="py-3.5 px-6">Salesman</th>
                         <th class="py-3.5 px-6 text-center">Hasil Kunjungan</th>
-                        <th class="py-3.5 px-6 text-right">Nilai Order</th>
+                        <th class="py-3.5 px-6">Catatan</th>
                         <th class="py-3.5 px-6 text-center">Verifikasi GPS</th>
                     </tr>
                 </thead>
@@ -78,14 +187,12 @@
                             </span>
                             @endif
                         </td>
-                        <td class="py-4 px-6 text-slate-600 text-xs">
-                            {{ $v->notes ?? '-' }}
-                        </td>
+                        <td class="py-4 px-6 text-slate-600 text-xs">{{ $v->notes ?? '-' }}</td>
                         <td class="py-4 px-6 text-center">
                             @if($v->is_in_radius)
                             <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                Match (Radius < 50m)
+                                Match (&lt; 50m)
                             </span>
                             @else
                             <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
@@ -104,5 +211,65 @@
         </div>
     </div>
 
+</div>
+
+<!-- Modal Buat Jadwal Rute Baru -->
+<div id="modalCreateRoute" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-base font-extrabold text-slate-900">Buat Jadwal Kunjungan Rute Baru</h3>
+            <button type="button" onclick="document.getElementById('modalCreateRoute').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400">✕</button>
+        </div>
+
+        <form action="{{ route('routes.store') }}" method="POST" class="space-y-3.5 text-xs">
+            @csrf
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kode Rute *</label>
+                    <input type="text" name="route_code" required placeholder="RT-JKT-SENIN-01" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kantor Cabang *</label>
+                    <select name="branch_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                        @foreach($branches as $b)
+                            <option value="{{ $b->id }}">{{ $b->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Nama Rute / Rayon *</label>
+                    <input type="text" name="route_name" required placeholder="Contoh: Rute Pasar Minggu & Kemang" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Salesman Penanggung Jawab *</label>
+                    <select name="salesman_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                        @foreach($salesmen as $sm)
+                            <option value="{{ $sm->id }}">{{ $sm->name }} ({{ $sm->role_title }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Hari Kunjungan *</label>
+                    <select name="day_of_week" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                        @foreach($daysOfWeek as $dayCode => $dayLabel)
+                            <option value="{{ $dayCode }}">{{ $dayLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Frekuensi Kunjungan *</label>
+                    <select name="visit_frequency" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                        @foreach($visitFrequencies as $fCode => $fLabel)
+                            <option value="{{ $fCode }}">{{ $fLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="document.getElementById('modalCreateRoute').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700">Batal</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md">Simpan Rute</button>
+            </div>
+        </form>
+    </div>
 </div>
 @endsection

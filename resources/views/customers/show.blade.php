@@ -211,7 +211,7 @@
                         <td class="py-3 px-6 font-bold text-slate-900">{{ $inv->invoice_number }}</td>
                         <td class="py-3 px-6 font-mono text-slate-500">{{ $inv->tax_invoice_number ?? '-' }}</td>
                         <td class="py-3 px-6 text-slate-600">{{ $inv->due_date }}</td>
-                        <td class="py-3 px-6 text-right font-semibold text-slate-800">Rp {{ number_format($inv->total_amount, 0, ',', '.') }}</td>
+                        <td class="py-3 px-6 text-right font-semibold text-slate-800">Rp {{ number_format($inv->grand_total, 0, ',', '.') }}</td>
                         <td class="py-3 px-6 text-right font-bold {{ $inv->balance_due > 0 ? 'text-amber-600' : 'text-emerald-600' }}">
                             Rp {{ number_format($inv->balance_due, 0, ',', '.') }}
                         </td>

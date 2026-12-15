@@ -72,30 +72,61 @@ class SalesOrderController extends Controller
 
     public function store(Request $request)
     {
+        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
+        $branchRule = $tenantId
+            ? ['required', \Illuminate\Validation\Rule::exists('branches', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:branches,id'];
+        $customerRule = $tenantId
+            ? ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:customers,id'];
+        $warehouseRule = $tenantId
+            ? ['required', \Illuminate\Validation\Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:warehouses,id'];
+        $productRule = $tenantId
+            ? ['required', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)]
+            : ['required', 'exists:products,id'];
+
         $validated = $request->validate([
-            'branch_id' => 'required|exists:branches,id',
-            'customer_id' => 'required|exists:customers,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
-            'order_type' => 'required|string',
-            'po_number_mt' => 'nullable|string',
-            'product_id' => 'required|exists:products,id',
+            'branch_id' => $branchRule,
+            'customer_id' => $customerRule,
+            'warehouse_id' => $warehouseRule,
+            'order_type' => 'required|in:TAKING_ORDER,CANVASS,MODERN_TRADE_PO',
+            'po_number_mt' => 'nullable|string|max:100',
+            'product_id' => $productRule,
             'product_unit_id' => 'required|exists:product_units,id',
-            'qty_ordered' => 'required|numeric|min:1',
+            'qty_ordered' => 'required|integer|min:1',
             'discount_percent1' => 'nullable|numeric|min:0|max:100',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:1000',
         ]);
 
         $customer = Customer::findOrFail($validated['customer_id']);
+        $poNumberMt = !empty($validated['po_number_mt']) ? strtoupper(trim($validated['po_number_mt'])) : null;
 
-        if ($customer->isModernTrade() && empty($validated['po_number_mt'])) {
-            return back()->withInput()->with('error', 'Pesanan Modern Trade harus menyertakan Nomor Surat Pesanan (PO).');
+        // Enforce channel-appropriate order type & MT PO uniqueness
+        if ($customer->isModernTrade()) {
+            $validated['order_type'] = 'MODERN_TRADE_PO';
+            if (empty($poNumberMt)) {
+                return back()->withInput()->with('error', 'Pesanan Modern Trade harus menyertakan Nomor Surat Pesanan (PO).');
+            }
+            $duplicatePo = SalesOrder::where('customer_id', $customer->id)
+                ->where('po_number_mt', $poNumberMt)
+                ->whereNotIn('status', ['REJECTED', 'CANCELLED'])
+                ->exists();
+            if ($duplicatePo) {
+                return back()->withInput()->with('error', "Nomor PO '{$poNumberMt}' sudah pernah digunakan untuk pelanggan ini.");
+            }
+        } else {
+            if ($validated['order_type'] === 'MODERN_TRADE_PO') {
+                $validated['order_type'] = 'TAKING_ORDER';
+            }
+            $poNumberMt = null;
         }
 
         try {
             $itemDto = new SalesOrderItemDTO(
                 productId: (int) $validated['product_id'],
                 productUnitId: (int) $validated['product_unit_id'],
-                qtyOrdered: (float) $validated['qty_ordered'],
+                qtyOrdered: (int) $validated['qty_ordered'],
                 discountPercent1: (float) ($validated['discount_percent1'] ?? 0)
             );
 
@@ -106,7 +137,7 @@ class SalesOrderController extends Controller
                 warehouseId: (int) $validated['warehouse_id'],
                 orderDate: now()->toDateString(),
                 orderType: $validated['order_type'],
-                poNumberMt: $validated['po_number_mt'] ?? null,
+                poNumberMt: $poNumberMt,
                 items: [$itemDto],
                 notes: $validated['notes'] ?? 'Dibuat melalui Web Sales Portal'
             );
@@ -122,12 +153,19 @@ class SalesOrderController extends Controller
 
     public function show($id)
     {
-        $order = DB::table('sales_orders')
+        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
+
+        $orderQuery = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('branches', 'sales_orders.branch_id', '=', 'branches.id')
             ->join('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
-            ->where('sales_orders.id', $id)
-            ->select(
+            ->where('sales_orders.id', $id);
+
+        if ($tenantId) {
+            $orderQuery->where('sales_orders.tenant_id', $tenantId);
+        }
+
+        $order = $orderQuery->select(
                 'sales_orders.*',
                 'customers.name as customer_name',
                 'customers.code as customer_code',
@@ -141,7 +179,7 @@ class SalesOrderController extends Controller
             ->first();
 
         if (!$order) {
-            abort(404, 'Sales Order tidak ditemukan.');
+            abort(404, 'Data pesanan penjualan tidak ditemukan.');
         }
 
         $items = DB::table('sales_order_items')
@@ -161,6 +199,8 @@ class SalesOrderController extends Controller
 
     public function exportOrders(Request $request)
     {
+        $tenantId = \App\Domain\Tenant\TenantContext::getTenantId();
+
         $query = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('branches', 'sales_orders.branch_id', '=', 'branches.id')
@@ -171,6 +211,10 @@ class SalesOrderController extends Controller
                 'branches.name as branch_name'
             )
             ->orderBy('sales_orders.id', 'desc');
+
+        if ($tenantId) {
+            $query->where('sales_orders.tenant_id', $tenantId);
+        }
 
         if ($request->filled('channel')) {
             $query->where('sales_orders.channel', $request->channel);

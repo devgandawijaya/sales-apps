@@ -32,6 +32,16 @@
         </div>
     @endif
 
+    @php
+        $isReadOnlyRole = ($role->is_system || $role->tenant_id === null) && !(auth()->user()?->isSuperAdmin());
+    @endphp
+
+    @if($isReadOnlyRole)
+        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+            Peran standar sistem ini bersifat hanya-baca (Read-Only) bagi administrator tenant untuk menjaga standar keamanan lintas perusahaan.
+        </div>
+    @endif
+
     <form action="{{ route('roles.permissions.update', $role->id) }}" method="POST">
         @csrf
 
@@ -52,8 +62,8 @@
                             @php
                                 $isChecked = $role->permissions->contains('id', $perm->id);
                             @endphp
-                            <label class="flex items-start space-x-2.5 p-3 rounded-xl border {{ $isChecked ? 'border-blue-400 bg-blue-50/40' : 'border-slate-200 hover:bg-slate-50' }} transition cursor-pointer">
-                                <input type="checkbox" name="permissions[]" value="{{ $perm->id }}" {{ $isChecked ? 'checked' : '' }}
+                            <label class="flex items-start space-x-2.5 p-3 rounded-xl border {{ $isChecked ? 'border-blue-400 bg-blue-50/40' : 'border-slate-200 hover:bg-slate-50' }} transition {{ $isReadOnlyRole ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer' }}">
+                                <input type="checkbox" name="permissions[]" value="{{ $perm->id }}" {{ $isChecked ? 'checked' : '' }} {{ $isReadOnlyRole ? 'disabled' : '' }}
                                        class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                 <div class="text-xs">
                                     <span class="font-extrabold text-slate-800 block">{{ $perm->action }}</span>
@@ -66,6 +76,7 @@
             @endforeach
         </div>
 
+        @if(!$isReadOnlyRole)
         <div class="sticky bottom-4 z-20 mt-6 p-4 rounded-2xl bg-slate-900/90 backdrop-blur-md text-white flex items-center justify-between shadow-2xl">
             <span class="text-xs text-slate-300">Pastikan pembatasan hak akses sesuai dengan deskripsi tugas staf.</span>
             <button type="submit" 
@@ -73,6 +84,7 @@
                 Simpan Perubahan Hak Akses &rarr;
             </button>
         </div>
+        @endif
     </form>
 
 </div>

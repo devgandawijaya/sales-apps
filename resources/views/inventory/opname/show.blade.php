@@ -20,7 +20,10 @@
             </div>
             <p class="text-sm text-slate-500 mt-1">{{ $opname->title }} &bull; {{ $opname->warehouse->name ?? '-' }} ({{ $opname->branch->name ?? '-' }})</p>
         </div>
-        <div>
+        <div class="flex items-center gap-2">
+            <a href="{{ route('opname.print', $opname->id) }}" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition">
+                🖨️ Cetak Berita Acara
+            </a>
             <a href="{{ route('opname.index') }}" class="text-sm font-semibold text-slate-600 hover:text-slate-800">
                 &larr; Kembali ke Daftar Opname
             </a>
@@ -78,9 +81,15 @@
                     </button>
                 </form>
 
-                <form action="{{ route('opname.reject', $opname->id) }}" method="POST" class="flex gap-2">
+                <form action="{{ route('opname.reject', $opname->id) }}" method="POST" class="flex flex-wrap gap-2 items-center">
                     @csrf
-                    <input type="text" name="reason" placeholder="Alasan penolakan..." required class="text-xs px-3 py-1.5 border border-purple-300 rounded-lg w-40">
+                    <select onchange="if(this.value) this.form.querySelector('input[name=reason]').value = this.value" class="text-xs px-2.5 py-1.5 border border-purple-300 rounded-lg bg-white">
+                        <option value="">-- Alasan Standar --</option>
+                        @foreach($rejectionReasons ?? [] as $rVal => $rLabel)
+                            <option value="{{ $rVal }}">{{ $rLabel }}</option>
+                        @endforeach
+                    </select>
+                    <input type="text" name="reason" placeholder="Alasan penolakan (min. 5 karakter)..." required minlength="5" class="text-xs px-3 py-1.5 border border-purple-300 rounded-lg w-48">
                     <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition">
                         ✕ Tolak
                     </button>
@@ -155,16 +164,14 @@
 
                             <td class="py-3 px-4">
                                 @if($opname->isEditable())
-                                    <select name="items[{{ $idx }}][reason_code]" class="text-xs border-slate-300 rounded px-2 py-1">
+                                    <select name="items[{{ $idx }}][reason_code]" class="text-xs border-slate-300 rounded px-2 py-1 bg-white">
                                         <option value="">-- Alasan (Bila Selisih) --</option>
-                                        <option value="MISCOUNT" {{ $item->reason_code == 'MISCOUNT' ? 'selected' : '' }}>Salah Hitung Awal</option>
-                                        <option value="DAMAGED" {{ $item->reason_code == 'DAMAGED' ? 'selected' : '' }}>Barang Rusak</option>
-                                        <option value="EXPIRED" {{ $item->reason_code == 'EXPIRED' ? 'selected' : '' }}>Kadaluwarsa</option>
-                                        <option value="THEFT" {{ $item->reason_code == 'THEFT' ? 'selected' : '' }}>Kehilangan Fisik</option>
-                                        <option value="FOUND" {{ $item->reason_code == 'FOUND' ? 'selected' : '' }}>Barang Ditemukan (+)</option>
+                                        @foreach($opnameReasons ?? \App\Support\MasterOptions::OPNAME_REASONS as $code => $label)
+                                            <option value="{{ $code }}" {{ $item->reason_code == $code ? 'selected' : '' }}>{{ $label }}</option>
+                                        @endforeach
                                     </select>
                                 @else
-                                    <span class="text-xs text-slate-600">{{ $item->reason_code ?? '-' }}</span>
+                                    <span class="text-xs text-slate-600">{{ ($opnameReasons ?? \App\Support\MasterOptions::OPNAME_REASONS)[$item->reason_code] ?? ($item->reason_code ?? '-') }}</span>
                                 @endif
                             </td>
                         </tr>

@@ -174,13 +174,13 @@
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Bulan & Tahun Periode *</label>
-                    <input type="date" name="period_date" value="{{ date('Y-m-01') }}" required
+                    <input type="month" name="period_date" value="{{ date('Y-m') }}" required
                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none">
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Target Omzet Penjualan (IDR) *</label>
-                    <input type="number" name="target_omset" required min="0" step="100000" placeholder="100000000"
+                    <input type="number" name="target_omset" required min="0" step="any" placeholder="100000000"
                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none font-mono">
                 </div>
 

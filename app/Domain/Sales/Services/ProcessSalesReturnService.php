@@ -4,6 +4,9 @@ namespace App\Domain\Sales\Services;
 
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Inventory\Services\StockLedgerService;
+use App\Domain\Organization\Models\Warehouse;
+use App\Domain\Product\Models\ProductUnit;
+use App\Domain\Sales\Models\Invoice;
 use App\Domain\Sales\Models\SalesReturn;
 use App\Domain\Sales\Models\SalesReturnItem;
 use App\Domain\Security\Services\AuditLoggerService;
@@ -48,20 +51,42 @@ class ProcessSalesReturnService
             $returnType,
             $items,
             $invoiceId,
-            $notes,
-            $userId
+            $notes
         ) {
             $tenantId = TenantContext::getTenantId();
+
+            // Validate customer & optional invoice ownership
+            $customer = Customer::where('id', $customerId)->firstOrFail();
+
+            if ($invoiceId !== null) {
+                $invoice = Invoice::where('id', $invoiceId)
+                    ->where('customer_id', $customer->id)
+                    ->first();
+                if (!$invoice) {
+                    throw new InvalidArgumentException("Faktur yang dipilih tidak sesuai dengan data pelanggan.");
+                }
+            }
+
+            // Validate product & unit linkage for every return item
+            foreach ($items as $item) {
+                $unitExists = ProductUnit::where('id', $item['product_unit_id'])
+                    ->where('product_id', $item['product_id'])
+                    ->exists();
+                if (!$unitExists) {
+                    throw new InvalidArgumentException("Satuan barang yang dipilih tidak sesuai dengan produk terkait.");
+                }
+            }
+
             $returnNumber = $this->generateReturnNumber($branchId);
 
             $totalAmount = 0.0;
             foreach ($items as $item) {
-                $subtotal = (float)$item['qty'] * (float)$item['unit_price'];
+                $subtotal = (float) $item['qty'] * (float) $item['unit_price'];
                 $totalAmount += $subtotal;
             }
 
             $salesReturn = SalesReturn::create([
-                'tenant_id' => $tenantId,
+                'tenant_id' => $tenantId ?? $customer->tenant_id,
                 'branch_id' => $branchId,
                 'customer_id' => $customerId,
                 'warehouse_id' => $warehouseId,
@@ -75,7 +100,7 @@ class ProcessSalesReturnService
             ]);
 
             foreach ($items as $item) {
-                $subtotal = (float)$item['qty'] * (float)$item['unit_price'];
+                $subtotal = (float) $item['qty'] * (float) $item['unit_price'];
                 SalesReturnItem::create([
                     'sales_return_id' => $salesReturn->id,
                     'product_id' => $item['product_id'],
@@ -104,13 +129,13 @@ class ProcessSalesReturnService
     }
 
     /**
-     * Approve and post Sales Return into inventory and credit note.
+     * Approve and post Sales Return into inventory (in Base UOM), linked invoice balance, and credit exposure.
      */
     public function approveReturn(int $returnId, int $approverId): SalesReturn
     {
         return DB::transaction(function () use ($returnId, $approverId) {
             /** @var SalesReturn $salesReturn */
-            $salesReturn = SalesReturn::with(['items.product', 'customer'])
+            $salesReturn = SalesReturn::with(['items.product', 'items.productUnit', 'customer'])
                 ->where('id', $returnId)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -119,33 +144,71 @@ class ProcessSalesReturnService
                 throw new InvalidArgumentException("Hanya pengajuan retur yang sedang menunggu persetujuan yang dapat disetujui.");
             }
 
-            // Post inventory back to warehouse
-            $entryType = ($salesReturn->return_type === 'GOOD_STOCK') ? 'RETURN_GOOD_STOCK' : 'RETURN_BAD_STOCK';
+            // Route BAD_STOCK returns to BAD_STOCK quarantine warehouse if available
+            $targetWarehouseId = $salesReturn->warehouse_id;
+            $isBadStock = $salesReturn->return_type !== 'GOOD_STOCK';
+            if ($isBadStock) {
+                $currentWh = Warehouse::find($targetWarehouseId);
+                if ($currentWh && $currentWh->type !== 'BAD_STOCK') {
+                    $quarantineWh = Warehouse::where('branch_id', $salesReturn->branch_id)
+                        ->where('type', 'BAD_STOCK')
+                        ->where('is_active', true)
+                        ->first();
+                    if ($quarantineWh) {
+                        $targetWarehouseId = $quarantineWh->id;
+                    }
+                }
+            }
+
+            $entryType = $isBadStock ? 'RETURN_BAD_STOCK' : 'RETURN_GOOD_STOCK';
+            $expiryForBadStock = $salesReturn->return_type === 'BAD_STOCK_EXPIRED'
+                ? Carbon::yesterday()->toDateString()
+                : null;
 
             foreach ($salesReturn->items as $item) {
+                // Convert returned UOM quantity accurately to Base UOM
+                $conversionFactor = max(1, (int) ($item->productUnit?->conversion_factor ?? 1));
+                $qtyInBaseUom = (int) $item->qty * $conversionFactor;
+                $baseUnitCost = (float) ($item->product?->cost_price ?? 0.0);
+
                 $this->stockLedgerService->recordEntry(
-                    warehouseId: $salesReturn->warehouse_id,
+                    warehouseId: $targetWarehouseId,
                     productId: $item->product_id,
                     batchNumber: $item->batch_number,
-                    entryType: 'IN',
+                    entryType: $entryType,
                     referenceType: 'SALES_RETURN',
                     referenceId: $salesReturn->id,
                     referenceNumber: $salesReturn->return_number,
-                    qtyChange: $item->qty,
-                    unitCost: (float) $item->unit_price,
-                    notes: "Retur barang {$salesReturn->return_type} No. {$salesReturn->return_number}",
-                    userId: $approverId
+                    qtyChange: $qtyInBaseUom,
+                    unitCost: $baseUnitCost,
+                    notes: "Retur barang ({$salesReturn->return_type}) No. {$salesReturn->return_number}",
+                    userId: $approverId,
+                    expiryDate: $expiryForBadStock
                 );
             }
 
-            // Restore customer's credit limit / deduct credit exposure
-            $customer = $salesReturn->customer;
-            if ($customer && (float)$customer->current_credit_used > 0) {
-                $deductAmount = min((float)$customer->current_credit_used, (float)$salesReturn->total_amount);
+            // Update linked Invoice balance_due if an invoice is referenced (Credit Note effect)
+            if ($salesReturn->invoice_id) {
+                $invoice = Invoice::where('id', $salesReturn->invoice_id)->lockForUpdate()->first();
+                if ($invoice && (float) $invoice->balance_due > 0) {
+                    $creditNoteAmount = min((float) $invoice->balance_due, (float) $salesReturn->total_amount);
+                    $newBalance = max(0, round((float) $invoice->balance_due - $creditNoteAmount, 2));
+                    $invoice->update([
+                        'balance_due' => $newBalance,
+                        'status' => $newBalance <= 0 ? 'PAID' : ($invoice->paid_amount > 0 ? 'PARTIAL' : $invoice->status),
+                    ]);
+                }
+            }
+
+            // Restore customer's credit limit with row lock
+            $customer = Customer::where('id', $salesReturn->customer_id)->lockForUpdate()->first();
+            if ($customer && (float) $customer->current_credit_used > 0) {
+                $deductAmount = min((float) $customer->current_credit_used, (float) $salesReturn->total_amount);
                 $customer->decrement('current_credit_used', $deductAmount);
             }
 
             $salesReturn->update([
+                'warehouse_id' => $targetWarehouseId,
                 'status' => 'APPROVED',
                 'approved_by' => $approverId,
             ]);
@@ -157,6 +220,7 @@ class ProcessSalesReturnService
                 newValues: [
                     'status' => 'APPROVED',
                     'approved_by' => $approverId,
+                    'warehouse_id' => $targetWarehouseId,
                 ]
             );
 
@@ -166,13 +230,24 @@ class ProcessSalesReturnService
 
     protected function generateReturnNumber(int $branchId): string
     {
-        $prefix = 'SR-' . date('Ym') . '-';
-        $count = SalesReturn::withoutGlobalScopes()
-            ->where('branch_id', $branchId)
+        $prefix = sprintf('SR-B%d-%s-', $branchId, date('Ym'));
+        $latest = SalesReturn::withoutGlobalScopes()
             ->where('return_number', 'like', $prefix . '%')
-            ->count() + 1;
+            ->orderByDesc('id')
+            ->value('return_number');
 
-        return $prefix . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
+        $nextSeq = 1;
+        if ($latest) {
+            $parts = explode('-', $latest);
+            $nextSeq = ((int) end($parts)) + 1;
+        }
+
+        do {
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $exists = SalesReturn::withoutGlobalScopes()->where('return_number', $candidate)->exists();
+            $nextSeq++;
+        } while ($exists);
+
+        return $candidate;
     }
 }
-

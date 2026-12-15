@@ -294,9 +294,9 @@
             </div>
 
             <div class="space-y-1">
-                <label class="font-bold text-slate-700">Tautan Gambar (URL) <span class="text-rose-500">*</span></label>
-                <input type="url" name="image_url" placeholder="https://images.unsplash.com/photo-..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-                <p class="text-[10px] text-slate-400">Gunakan tautan CDN Unsplash atau masukkan alamat gambar lain.</p>
+                <label class="font-bold text-slate-700">Tautan Gambar (URL / Path Lokal) <span class="text-rose-500">*</span></label>
+                <input type="text" name="image_url" placeholder="https://images.unsplash.com/photo-... atau /storage/slides/foto.jpg" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                <p class="text-[10px] text-slate-400">Gunakan tautan CDN Unsplash, path lokal (/storage/...), atau unggah berkas di bawah.</p>
             </div>
 
             <div class="space-y-1">
@@ -367,8 +367,8 @@
             </div>
 
             <div class="space-y-1">
-                <label class="font-bold text-slate-700">Tautan Gambar (URL)</label>
-                <input type="url" name="image_url" id="edit_image_url" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                <label class="font-bold text-slate-700">Tautan Gambar (URL atau Path Lokal)</label>
+                <input type="text" name="image_url" id="edit_image_url" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
             </div>
 
             <div class="space-y-1">

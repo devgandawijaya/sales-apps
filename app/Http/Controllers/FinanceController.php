@@ -9,9 +9,15 @@ use App\Domain\Sales\Models\Invoice;
 use App\Domain\Sales\Models\Payment;
 use App\Domain\Sales\Services\GenerateInvoiceService;
 use App\Domain\Sales\Services\RecordPaymentService;
+use App\Domain\Security\Services\AuditLoggerService;
+use App\Domain\Tenant\TenantContext;
+use App\Support\MasterOptions;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -43,27 +49,26 @@ class FinanceController extends Controller
 
         $invoices = $invQuery->paginate(15)->withQueryString();
 
-        // Calculate AR Aging
-        $allPending = Invoice::with('customer')
-            ->whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])
-            ->get();
+        // Calculate AR Aging with lightweight column projection (no unnecessary relations)
+        $allPending = Invoice::whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])
+            ->get(['id', 'due_date', 'balance_due']);
 
-        $agingCurrent = 0;
-        $aging31to60 = 0;
-        $aging61to90 = 0;
-        $agingOver90 = 0;
-        $today = now();
+        $agingCurrent = 0.0;
+        $aging31to60 = 0.0;
+        $aging61to90 = 0.0;
+        $agingOver90 = 0.0;
+        $today = Carbon::today();
 
         foreach ($allPending as $inv) {
-            $dueDate = Carbon::parse($inv->due_date);
-            $diffDays = $today->diffInDays($dueDate, false);
+            $dueDate = Carbon::parse($inv->due_date)->startOfDay();
+            $overdueDays = $dueDate->isPast() ? (int) $dueDate->diffInDays($today) : 0;
             $balance = (float) $inv->balance_due;
 
-            if ($diffDays >= 0 || abs($diffDays) <= 30) {
+            if ($overdueDays <= 30) {
                 $agingCurrent += $balance;
-            } elseif (abs($diffDays) <= 60) {
+            } elseif ($overdueDays <= 60) {
                 $aging31to60 += $balance;
-            } elseif (abs($diffDays) <= 90) {
+            } elseif ($overdueDays <= 90) {
                 $aging61to90 += $balance;
             } else {
                 $agingOver90 += $balance;
@@ -80,7 +85,8 @@ class FinanceController extends Controller
 
         $payments = Payment::with(['customer', 'branch', 'creator', 'allocations.invoice'])
             ->orderBy('id', 'desc')
-            ->paginate(10, ['*'], 'payments_page');
+            ->paginate(10, ['*'], 'payments_page')
+            ->withQueryString();
 
         return view('finance.index', compact('invoices', 'aging', 'payments'));
     }
@@ -105,10 +111,11 @@ class FinanceController extends Controller
 
     public function storeInvoice(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
         $validated = $request->validate([
-            'delivery_order_id' => 'required|exists:delivery_orders,id',
+            'delivery_order_id' => $tenantId ? ['required', Rule::exists('delivery_orders', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:delivery_orders,id'],
             'invoice_date' => 'nullable|date',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:500',
         ]);
 
         try {
@@ -150,39 +157,118 @@ class FinanceController extends Controller
         return view('finance.invoices.print', compact('invoice'));
     }
 
+    /**
+     * Atomically void an unpaid invoice, restoring customer credit limit and recording an audit trail.
+     */
+    public function voidInvoice(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'void_reason' => 'required|string|min:5|max:255',
+        ]);
+
+        try {
+            $invoice = DB::transaction(function () use ($id, $validated) {
+                $inv = Invoice::where('id', $id)->lockForUpdate()->firstOrFail();
+
+                if ($inv->status === 'VOID') {
+                    throw new InvalidArgumentException("Faktur {$inv->invoice_number} sudah dibatalkan (VOID) sebelumnya.");
+                }
+
+                if ($inv->status === 'PAID' || (float) $inv->paid_amount > 0) {
+                    throw new InvalidArgumentException("Faktur {$inv->invoice_number} tidak dapat dibatalkan karena sudah memiliki pencatatan pembayaran.");
+                }
+
+                $hasPendingGiro = $inv->allocations()
+                    ->whereHas('payment', fn ($q) => $q->where('giro_status', 'PENDING'))
+                    ->exists();
+                if ($hasPendingGiro) {
+                    throw new InvalidArgumentException("Faktur {$inv->invoice_number} tidak dapat dibatalkan karena masih terkait dengan bilyet giro menunggu kliring.");
+                }
+
+                $restorableBalance = (float) $inv->balance_due;
+                $inv->update([
+                    'status' => 'VOID',
+                    'balance_due' => 0.00,
+                ]);
+
+                $customer = Customer::where('id', $inv->customer_id)->lockForUpdate()->first();
+                if ($customer && $restorableBalance > 0) {
+                    $decrement = min((float) $customer->current_credit_used, $restorableBalance);
+                    if ($decrement > 0) {
+                        $customer->decrement('current_credit_used', $decrement);
+                    }
+                }
+
+                AuditLoggerService::log(
+                    action: 'INVOICE_VOIDED',
+                    entityType: 'Invoice',
+                    entityId: (string) $inv->id,
+                    newValues: [
+                        'invoice_number' => $inv->invoice_number,
+                        'status' => 'VOID',
+                        'void_reason' => trim($validated['void_reason']),
+                        'credit_restored' => $restorableBalance,
+                    ]
+                );
+
+                return $inv;
+            });
+
+            return redirect()->route('finance.invoices.show', $invoice->id)
+                ->with('warning', "Faktur {$invoice->invoice_number} berhasil dibatalkan (VOID) dan saldo kredit pelanggan telah dipulihkan.");
+        } catch (Throwable $e) {
+            Log::error('FinanceController::voidInvoice failed', [
+                'invoice_id' => $id,
+                'user_id' => auth()->id(),
+                'error' => $e->getMessage(),
+            ]);
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Pembatalan faktur belum berhasil'));
+        }
+    }
+
     // =========================================================================
     // PAYMENT ACTIONS
     // =========================================================================
     public function createPayment(Request $request)
     {
-        $branches = Branch::where('is_active', true)->get();
+        $branches = Branch::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
         $customers = Customer::where('is_active', true)
             ->whereHas('invoices', function ($q) {
                 $q->whereIn('status', ['UNPAID', 'PARTIAL', 'OVERDUE']);
             })
             ->with(['invoices' => function ($q) {
-                $q->whereIn('status', ['UNPAID', 'PARTIAL', 'OVERDUE']);
+                $q->whereIn('status', ['UNPAID', 'PARTIAL', 'OVERDUE'])
+                  ->select('id', 'customer_id', 'invoice_number', 'due_date', 'balance_due', 'status');
             }])
-            ->get();
+            ->orderBy('name')
+            ->get(['id', 'name', 'branch_id', 'current_credit_used']);
 
         $selectedCustomerId = $request->query('customer_id');
         $selectedCustomer = $selectedCustomerId ? $customers->firstWhere('id', $selectedCustomerId) : null;
+        $banks = MasterOptions::BANKS;
 
-        return view('finance.payments.create', compact('branches', 'customers', 'selectedCustomer'));
+        return view('finance.payments.create', compact('branches', 'customers', 'selectedCustomer', 'banks'));
     }
 
     public function storePayment(Request $request)
     {
+        $tenantId = TenantContext::getTenantId();
         $validated = $request->validate([
-            'branch_id' => 'required|exists:branches,id',
-            'customer_id' => 'required|exists:customers,id',
+            'branch_id' => $tenantId ? ['required', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:branches,id'],
+            'customer_id' => $tenantId ? ['required', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:customers,id'],
             'amount' => 'required|numeric|min:1',
             'payment_method' => 'required|in:CASH,BANK_TRANSFER,GIRO,CHECK',
             'bank_name' => 'nullable|string|max:100',
             'reference_no_giro' => 'nullable|string|max:100',
-            'giro_due_date' => 'nullable|date',
-            'notes' => 'nullable|string',
+            'giro_due_date' => 'required_if:payment_method,GIRO|nullable|date',
+            'notes' => 'nullable|string|max:500',
         ]);
+
+        // Prevent stale bank/giro metadata from leaking onto CASH payments
+        $isCash = $validated['payment_method'] === 'CASH';
+        $bankName = $isCash ? null : ($validated['bank_name'] ?? null);
+        $referenceNoGiro = $isCash ? null : ($validated['reference_no_giro'] ?? null);
+        $giroDueDate = $validated['payment_method'] === 'GIRO' ? ($validated['giro_due_date'] ?? null) : null;
 
         try {
             $payment = $this->recordPaymentService->execute(
@@ -190,17 +276,33 @@ class FinanceController extends Controller
                 customerId: (int) $validated['customer_id'],
                 amount: (float) $validated['amount'],
                 paymentMethod: $validated['payment_method'],
-                bankName: $validated['bank_name'] ?? null,
-                referenceNoGiro: $validated['reference_no_giro'] ?? null,
-                giroDueDate: $validated['giro_due_date'] ?? null,
+                bankName: $bankName,
+                referenceNoGiro: $referenceNoGiro,
+                giroDueDate: $giroDueDate,
                 notes: $validated['notes'] ?? null,
                 userId: auth()->id()
             );
 
+            $statusHint = $payment->giro_status === 'PENDING'
+                ? ' (Menunggu kliring giro — faktur akan lunas setelah giro dicairkan).'
+                : '.';
+
             return redirect()->route('finance.index')
-                ->with('success', "Pembayaran {$payment->payment_number} sebesar Rp " . number_format($payment->amount, 0, ',', '.') . " berhasil dicatat.");
+                ->with('success', "Pembayaran {$payment->payment_number} sebesar Rp " . number_format($payment->amount, 0, ',', '.') . " berhasil dicatat{$statusHint}");
         } catch (\Throwable $e) {
             return back()->withInput()->with('error', \App\Support\HumanError::translate($e, 'Gagal mencatat pembayaran'));
+        }
+    }
+
+    public function clearGiro(int $id)
+    {
+        try {
+            $payment = $this->recordPaymentService->clearGiro($id);
+
+            return redirect()->route('finance.index')
+                ->with('success', "Giro {$payment->payment_number} berhasil dicairkan (CLEARED). Saldo faktur dan plafon kredit pelanggan telah diperbarui.");
+        } catch (\Throwable $e) {
+            return back()->with('error', \App\Support\HumanError::translate($e, 'Pencairan giro belum berhasil'));
         }
     }
 
@@ -243,21 +345,20 @@ class FinanceController extends Controller
                 'Sisa Piutang (IDR)'
             ]);
 
-            $today = Carbon::now();
+            $today = Carbon::today();
 
             foreach ($invoices as $inv) {
-                $dueDate = Carbon::parse($inv->due_date);
-                $diffDays = $today->diffInDays($dueDate, false);
-                $overdueDays = $diffDays < 0 ? abs($diffDays) : 0;
+                $dueDate = Carbon::parse($inv->due_date)->startOfDay();
+                $overdueDays = $dueDate->isPast() ? (int) $dueDate->diffInDays($today) : 0;
 
                 $category = '0-30 Hari (Lancar)';
-                if ($diffDays < 0) {
+                if ($overdueDays > 0) {
                     if ($overdueDays <= 30) {
-                        $category = '1-30 Hari Overdue';
+                        $category = '1-30 Hari Lewat Jatuh Tempo';
                     } elseif ($overdueDays <= 60) {
-                        $category = '31-60 Hari Overdue';
+                        $category = '31-60 Hari Lewat Jatuh Tempo';
                     } elseif ($overdueDays <= 90) {
-                        $category = '61-90 Hari Overdue';
+                        $category = '61-90 Hari Lewat Jatuh Tempo';
                     } else {
                         $category = '>90 Hari Kritis';
                     }

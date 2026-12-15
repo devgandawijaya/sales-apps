@@ -2,17 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use App\Domain\Customer\Models\Customer;
+use App\Domain\Organization\Models\Warehouse;
+use App\Domain\Product\Models\Product;
+use App\Domain\Sales\Models\Invoice;
+use App\Domain\Sales\Models\SalesOrder;
+use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
     public function index()
     {
-        $totalSo = DB::table('sales_orders')->count();
-        $totalOmset = (float) DB::table('sales_orders')->sum('grand_total');
-        $omsetGt = (float) DB::table('sales_orders')->where('channel', 'GT')->sum('grand_total');
-        $omsetMt = (float) DB::table('sales_orders')->where('channel', 'MT')->sum('grand_total');
+        // All queries use Tenant-scoped Eloquent models (prevents cross-tenant data leakage)
+        $validStatuses = ['PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'DELIVERED', 'COMPLETED'];
+
+        $totalSo = SalesOrder::count();
+        $totalOmset = (float) SalesOrder::whereIn('status', $validStatuses)->sum('grand_total');
+        $omsetGt = (float) SalesOrder::whereIn('status', $validStatuses)->where('channel', 'GT')->sum('grand_total');
+        $omsetMt = (float) SalesOrder::whereIn('status', $validStatuses)->where('channel', 'MT')->sum('grand_total');
 
         $kpi = [
             'total_sales_orders' => $totalSo,
@@ -29,23 +36,24 @@ class DashboardController extends Controller
             ],
         ];
 
-        // AR Aging
-        $invoices = DB::table('invoices')->whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])->get();
-        $agingCurrent = 0;
-        $aging31to60 = 0;
-        $aging61to90 = 0;
-        $agingOver90 = 0;
-        $today = now();
+        // AR Aging (accurate day difference using startOfDay to avoid Carbon 3 fractional days)
+        $invoices = Invoice::whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])->get();
+        $agingCurrent = 0.0;
+        $aging31to60 = 0.0;
+        $aging61to90 = 0.0;
+        $agingOver90 = 0.0;
+        $today = Carbon::today();
+
         foreach ($invoices as $inv) {
-            $dueDate = \Carbon\Carbon::parse($inv->due_date);
-            $diffDays = $today->diffInDays($dueDate, false);
+            $dueDate = Carbon::parse($inv->due_date)->startOfDay();
+            $overdueDays = $dueDate->isPast() ? (int) $dueDate->diffInDays($today) : 0;
             $balance = (float) $inv->balance_due;
 
-            if ($diffDays >= 0 || abs($diffDays) <= 30) {
+            if ($overdueDays <= 30) {
                 $agingCurrent += $balance;
-            } elseif (abs($diffDays) <= 60) {
+            } elseif ($overdueDays <= 60) {
                 $aging31to60 += $balance;
-            } elseif (abs($diffDays) <= 90) {
+            } elseif ($overdueDays <= 90) {
                 $aging61to90 += $balance;
             } else {
                 $agingOver90 += $balance;
@@ -60,21 +68,19 @@ class DashboardController extends Controller
             'total_outstanding_ar' => $agingCurrent + $aging31to60 + $aging61to90 + $agingOver90,
         ];
 
-        $recentOrders = DB::table('sales_orders')
-            ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
-            ->select(
-                'sales_orders.*',
-                'customers.name as customer_name'
-            )
-            ->orderBy('sales_orders.id', 'desc')
+        $recentOrders = SalesOrder::with('customer')
+            ->orderByDesc('id')
             ->limit(5)
-            ->get();
+            ->get()
+            ->map(function (SalesOrder $order) {
+                $order->customer_name = $order->customer?->name ?? '-';
+                return $order;
+            });
 
-        $warehouses = DB::table('warehouses')->count();
-        $customersCount = DB::table('customers')->count();
-        $productsCount = DB::table('products')->count();
+        $warehouses = Warehouse::count();
+        $customersCount = Customer::count();
+        $productsCount = Product::count();
 
         return view('dashboard.index', compact('kpi', 'aging', 'recentOrders', 'warehouses', 'customersCount', 'productsCount'));
     }
 }
-

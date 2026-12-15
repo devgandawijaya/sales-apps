@@ -3,6 +3,7 @@
 namespace App\Domain\Product\Models;
 
 use App\Domain\Inventory\Models\Stock;
+use App\Domain\Inventory\Models\WarehouseProduct;
 use App\Domain\Tenant\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -20,6 +21,7 @@ class Product extends Model
         'barcode',
         'name',
         'brand',
+        'image_path',
         'base_uom',
         'cost_price',
         'weight_gram',
@@ -57,5 +59,24 @@ class Product extends Model
     public function salesOrderItems(): HasMany
     {
         return $this->hasMany(\App\Domain\Sales\Models\SalesOrderItem::class, 'product_id');
+    }
+
+    public function images(): HasMany
+    {
+        return $this->hasMany(ProductImage::class, 'product_id')->orderByDesc('is_primary')->orderBy('sort_order');
+    }
+
+    public function warehouseMappings(): HasMany
+    {
+        return $this->hasMany(WarehouseProduct::class, 'product_id');
+    }
+
+    public function getThumbnailUrlAttribute(): ?string
+    {
+        $path = $this->image_path ?: $this->images->first()?->image_path;
+        if (!$path) {
+            return null;
+        }
+        return str_starts_with($path, 'http') || str_starts_with($path, '/') ? $path : '/storage/' . ltrim($path, '/');
     }
 }

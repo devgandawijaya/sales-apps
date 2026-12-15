@@ -10,12 +10,19 @@
             &larr; Kembali ke Keuangan & Faktur
         </a>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             @if(in_array($invoice->status, ['UNPAID', 'PARTIAL', 'OVERDUE']))
                 <a href="{{ route('finance.payments.create') }}?customer_id={{ $invoice->customer_id }}"
                    class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-sm transition">
                     💰 Catat Pembayaran
                 </a>
+            @endif
+
+            @if(in_array($invoice->status, ['UNPAID', 'OVERDUE']) && (float) $invoice->paid_amount <= 0 && (auth()->user()?->hasPermission('finance', 'approve') || auth()->user()?->isSuperAdmin()))
+                <button type="button" onclick="document.getElementById('voidInvoiceFormPanel').classList.toggle('hidden')"
+                        class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-bold text-rose-700 transition">
+                    ✕ Batalkan (Void)
+                </button>
             @endif
 
             <a href="{{ route('finance.invoices.print', $invoice->id) }}" target="_blank"
@@ -24,6 +31,22 @@
             </a>
         </div>
     </div>
+
+    @if(in_array($invoice->status, ['UNPAID', 'OVERDUE']) && (float) $invoice->paid_amount <= 0 && (auth()->user()?->hasPermission('finance', 'approve') || auth()->user()?->isSuperAdmin()))
+        <div id="voidInvoiceFormPanel" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-3">
+            <div class="text-xs font-bold text-rose-900">Konfirmasi Pembatalan Faktur (Void)</div>
+            <p class="text-[11px] text-rose-700">Pembatalan akan mengubah status faktur menjadi VOID, menolkan sisa tagihan, dan memulihkan plafon kredit pelanggan.</p>
+            <form action="{{ route('finance.invoices.void', $invoice->id) }}" method="POST" class="flex flex-wrap gap-2 items-center">
+                @csrf
+                <input type="text" name="void_reason" required minlength="5" placeholder="Alasan pembatalan faktur (min. 5 karakter)..."
+                       class="flex-1 min-w-[240px] px-3 py-1.5 text-xs rounded-xl border border-rose-300 bg-white">
+                <button type="submit" onclick="return confirm('Yakin ingin membatalkan faktur ini secara permanen?')"
+                        class="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+                    Konfirmasi Void
+                </button>
+            </form>
+        </div>
+    @endif
 
     @if(session('success'))
         <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
@@ -49,6 +72,7 @@
                 <div>
                     <span class="inline-flex px-3 py-1 rounded-full text-xs font-bold
                         {{ $invoice->status === 'PAID' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : '' }}
+                        {{ $invoice->status === 'VOID' ? 'bg-slate-200 text-slate-700 border border-slate-300' : '' }}
                         {{ $invoice->status === 'PARTIAL' ? 'bg-blue-100 text-blue-800 border border-blue-300' : '' }}
                         {{ in_array($invoice->status, ['UNPAID', 'OVERDUE']) ? 'bg-amber-100 text-amber-800 border border-amber-300' : '' }}">
                         Status: {{ $invoice->status }}

@@ -80,11 +80,27 @@
 
     <!-- Tabel Faktur Penjualan (Invoices) -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div class="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
                 <h3 class="text-sm font-bold text-slate-900">Daftar Faktur Penjualan (Invoices)</h3>
                 <p class="text-xs text-slate-500">Mencakup faktur komersial dan faktur pajak saluran GT & MT</p>
             </div>
+            <form method="GET" action="{{ route('finance.index') }}" data-auto-filter class="flex flex-wrap items-center gap-2">
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Ketik otomatis cari No. Faktur / NSFP / Pelanggan..."
+                       class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-600 focus:outline-none w-56">
+                <select name="status" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                    <option value="">Semua Status</option>
+                    <option value="UNPAID" {{ request('status') === 'UNPAID' ? 'selected' : '' }}>Belum Lunas (UNPAID)</option>
+                    <option value="PARTIAL" {{ request('status') === 'PARTIAL' ? 'selected' : '' }}>Bayar Sebagian (PARTIAL)</option>
+                    <option value="OVERDUE" {{ request('status') === 'OVERDUE' ? 'selected' : '' }}>Jatuh Tempo (OVERDUE)</option>
+                    <option value="PAID" {{ request('status') === 'PAID' ? 'selected' : '' }}>Lunas (PAID)</option>
+                    <option value="VOID" {{ request('status') === 'VOID' ? 'selected' : '' }}>Dibatalkan (VOID)</option>
+                </select>
+                <button type="submit" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">Filter</button>
+                @if(request()->hasAny(['search', 'status']))
+                    <a href="{{ route('finance.index') }}" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">Reset</a>
+                @endif
+            </form>
         </div>
 
         <div class="overflow-x-auto">
@@ -128,6 +144,10 @@
                         <td class="py-3.5 px-4 text-center">
                             @if($inv->status === 'PAID')
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">Lunas</span>
+                            @elseif($inv->status === 'VOID')
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300">Dibatalkan (Void)</span>
+                            @elseif($inv->status === 'PARTIAL')
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">Bayar Sebagian</span>
                             @elseif($inv->status === 'OVERDUE')
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">Jatuh Tempo</span>
                             @else
@@ -181,6 +201,7 @@
                         <th class="py-3 px-4 text-right">Jumlah Bayar</th>
                         <th class="py-3 px-4">Referensi Bank / Cek</th>
                         <th class="py-3 px-4 text-center">Status</th>
+                        <th class="py-3 px-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -194,21 +215,44 @@
                             </span>
                         </td>
                         <td class="py-3.5 px-4 text-right font-bold text-emerald-600 font-mono">Rp {{ number_format($p->amount, 0, ',', '.') }}</td>
-                        <td class="py-3.5 px-4 text-slate-600">{{ $p->reference_no_giro ?? $p->bank_name ?? '-' }}</td>
+                        <td class="py-3.5 px-4 text-slate-600">
+                            {{ $p->reference_no_giro ?? $p->bank_name ?? '-' }}
+                            @if($p->giro_due_date)
+                                <span class="block text-[10px] text-slate-400">JT Giro: {{ \Carbon\Carbon::parse($p->giro_due_date)->format('d M Y') }}</span>
+                            @endif
+                        </td>
                         <td class="py-3.5 px-4 text-center">
-                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                {{ $p->giro_status ?? 'CLEARED' }}
+                            @php $isCleared = ($p->giro_status ?? 'CLEARED') === 'CLEARED'; @endphp
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $isCleared ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                {{ $isCleared ? 'CAIR / LUNAS' : 'MENUNGGU KLIRING' }}
                             </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-right">
+                            @if($p->payment_method === 'GIRO' && $p->giro_status === 'PENDING' && (auth()->user()?->hasPermission('finance', 'approve') || auth()->user()?->isSuperAdmin()))
+                                <form action="{{ route('finance.payments.clear-giro', $p->id) }}" method="POST" onsubmit="return confirm('Konfirmasi bahwa bilyet giro ini telah cair di bank? Faktur terkait akan otomatis dilunasi.');">
+                                    @csrf
+                                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-sm">
+                                        ✓ Cairkan Giro
+                                    </button>
+                                </form>
+                            @else
+                                <span class="text-slate-300">-</span>
+                            @endif
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="py-6 text-center text-slate-500">Belum ada transaksi pembayaran tercatat.</td>
+                        <td colspan="7" class="py-6 text-center text-slate-500">Belum ada transaksi pembayaran tercatat.</td>
                     </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+        @if($payments->hasPages())
+            <div class="p-4 border-t border-slate-100">
+                {{ $payments->links() }}
+            </div>
+        @endif
     </div>
 
 </div>

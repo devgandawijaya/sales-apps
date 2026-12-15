@@ -4,6 +4,7 @@ namespace App\Domain\Sales\Services;
 
 use App\Domain\Inventory\Models\Stock;
 use App\Domain\Inventory\Services\StockLedgerService;
+use App\Domain\Sales\Exceptions\InsufficientStockException;
 use App\Domain\Sales\Models\DeliveryOrder;
 use App\Domain\Sales\Models\DeliveryOrderItem;
 use App\Domain\Sales\Models\SalesOrder;
@@ -20,7 +21,7 @@ class CreateDeliveryOrderService
     ) {}
 
     /**
-     * Create Delivery Order from an approved Sales Order.
+     * Create Delivery Order from an approved Sales Order with strict FEFO, expiry, and stock validation.
      */
     public function execute(
         int $salesOrderId,
@@ -41,19 +42,58 @@ class CreateDeliveryOrderService
             $tenantId = TenantContext::getTenantId();
 
             /** @var SalesOrder $order */
-            $order = SalesOrder::with(['items', 'customer', 'branch', 'warehouse'])
+            $order = SalesOrder::with(['items.product', 'customer', 'branch', 'warehouse'])
                 ->where('id', $salesOrderId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             if (!in_array($order->status, ['APPROVED', 'PROCESSING'])) {
-                throw new InvalidArgumentException("Surat Jalan hanya dapat dibuat jika pesanan telah disetujui atau sedang diproses (Status saat ini: {$order->status}).");
+                throw new InvalidArgumentException("Surat Jalan hanya dapat dibuat jika pesanan telah disetujui atau sedang diproses.");
+            }
+
+            // Pre-validate that every remaining item has sufficient non-expired physical stock
+            $itemPlan = [];
+            $today = Carbon::today()->toDateString();
+
+            foreach ($order->items as $item) {
+                $qtyRemaining = max(0, (int) $item->qty_in_base_uom - (int) $item->qty_delivered_base_uom);
+                if ($qtyRemaining <= 0) {
+                    continue;
+                }
+
+                $batches = Stock::where('warehouse_id', $order->warehouse_id)
+                    ->where('product_id', $item->product_id)
+                    ->where('qty_on_hand', '>', 0)
+                    ->where('expiry_date', '>', $today)
+                    ->orderBy('expiry_date', 'asc')
+                    ->lockForUpdate()
+                    ->get();
+
+                $totalAvailable = (int) $batches->sum('qty_on_hand');
+                if ($totalAvailable < $qtyRemaining) {
+                    throw new InsufficientStockException(
+                        productSku: $item->product?->sku ?? "PRD-{$item->product_id}",
+                        productName: $item->product?->name ?? "Barang #{$item->product_id}",
+                        requestedQty: $qtyRemaining,
+                        availableQty: $totalAvailable
+                    );
+                }
+
+                $itemPlan[] = [
+                    'item' => $item,
+                    'qty_needed' => $qtyRemaining,
+                    'batches' => $batches,
+                ];
+            }
+
+            if (empty($itemPlan)) {
+                throw new InvalidArgumentException("Seluruh barang pada pesanan ini sudah dikirimkan sebelumnya.");
             }
 
             $doNumber = $this->generateDoNumber($order->branch_id);
 
             $deliveryOrder = DeliveryOrder::create([
-                'tenant_id' => $tenantId,
+                'tenant_id' => $tenantId ?? $order->tenant_id,
                 'branch_id' => $order->branch_id,
                 'warehouse_id' => $order->warehouse_id,
                 'sales_order_id' => $order->id,
@@ -63,35 +103,37 @@ class CreateDeliveryOrderService
                 'status' => 'DISPATCHED',
                 'driver_name' => $driverName,
                 'vehicle_plate_number' => $vehiclePlateNumber,
-                'notes' => $notes ?? 'Pengiriman resmi untuk Sales Order ' . $order->so_number,
+                'notes' => $notes ?? 'Pengiriman resmi untuk Pesanan ' . $order->so_number,
             ]);
 
-            foreach ($order->items as $item) {
-                $qtyNeeded = $item->qty_in_base_uom;
-
-                // Find batches reserved for this product in warehouse
-                $batches = Stock::where('warehouse_id', $order->warehouse_id)
-                    ->where('product_id', $item->product_id)
-                    ->where('qty_on_hand', '>', 0)
-                    ->orderBy('expiry_date', 'asc')
-                    ->lockForUpdate()
-                    ->get();
-
+            foreach ($itemPlan as $entry) {
+                $item = $entry['item'];
+                $qtyNeeded = $entry['qty_needed'];
+                $batches = $entry['batches'];
                 $remainingToShip = $qtyNeeded;
+
+                // Use actual base-UOM COGS cost_price (not selling price per Karton/Dus)
+                $baseUnitCost = (float) ($item->product?->cost_price ?? 0.0);
 
                 foreach ($batches as $batch) {
                     if ($remainingToShip <= 0) {
                         break;
                     }
 
-                    $shipFromBatch = min($remainingToShip, $batch->qty_on_hand);
-
-                    // Decrement reserved if any
-                    if ($batch->qty_reserved > 0) {
-                        $batch->decrement('qty_reserved', min($batch->qty_reserved, $shipFromBatch));
+                    $shipFromBatch = min($remainingToShip, (int) $batch->qty_on_hand);
+                    if ($shipFromBatch <= 0) {
+                        continue;
                     }
 
-                    // Record double-entry stock ledger mutasi OUT
+                    // Release reserved qty corresponding to shipped qty
+                    if ($batch->qty_reserved > 0) {
+                        $batch->decrement('qty_reserved', min((int) $batch->qty_reserved, $shipFromBatch));
+                    }
+
+                    $expiryStr = $batch->expiry_date instanceof Carbon
+                        ? $batch->expiry_date->toDateString()
+                        : ($batch->expiry_date ? (string) $batch->expiry_date : null);
+
                     $this->stockLedgerService->recordEntry(
                         warehouseId: $order->warehouse_id,
                         productId: $item->product_id,
@@ -101,10 +143,10 @@ class CreateDeliveryOrderService
                         referenceId: $deliveryOrder->id,
                         referenceNumber: $deliveryOrder->do_number,
                         qtyChange: -$shipFromBatch,
-                        unitCost: (float) $item->unit_price,
-                        notes: "Pengiriman Surat Jalan {$deliveryOrder->do_number} untuk SO {$order->so_number}",
+                        unitCost: $baseUnitCost,
+                        notes: "Pengiriman Surat Jalan {$deliveryOrder->do_number} untuk Pesanan {$order->so_number}",
                         userId: $userId,
-                        expiryDate: $batch->expiry_date
+                        expiryDate: $expiryStr
                     );
 
                     DeliveryOrderItem::create([
@@ -112,7 +154,7 @@ class CreateDeliveryOrderService
                         'sales_order_item_id' => $item->id,
                         'product_id' => $item->product_id,
                         'batch_number' => $batch->batch_number,
-                        'expiry_date' => $batch->expiry_date,
+                        'expiry_date' => $expiryStr,
                         'qty_shipped' => $shipFromBatch,
                         'qty_received' => 0,
                     ]);
@@ -120,13 +162,17 @@ class CreateDeliveryOrderService
                     $remainingToShip -= $shipFromBatch;
                 }
 
-                // Update delivered qty on sales order item
                 $item->increment('qty_delivered_base_uom', $qtyNeeded - $remainingToShip);
             }
 
-            // Update sales order status to DELIVERED or PROCESSING
+            // Check if all SO items are fully delivered
+            $order->load('items');
+            $allDelivered = $order->items->every(
+                fn ($soItem) => (int) $soItem->qty_delivered_base_uom >= (int) $soItem->qty_in_base_uom
+            );
+
             $order->update([
-                'status' => 'DELIVERED',
+                'status' => $allDelivered ? 'DELIVERED' : 'PROCESSING',
             ]);
 
             AuditLoggerService::log(
@@ -136,7 +182,7 @@ class CreateDeliveryOrderService
                 newValues: [
                     'do_number' => $deliveryOrder->do_number,
                     'sales_order_id' => $order->id,
-                    'status' => 'DISPATCHED'
+                    'status' => 'DISPATCHED',
                 ]
             );
 
@@ -146,13 +192,24 @@ class CreateDeliveryOrderService
 
     protected function generateDoNumber(int $branchId): string
     {
-        $prefix = 'DO-' . date('Ym') . '-';
-        $count = DeliveryOrder::withoutGlobalScopes()
-            ->where('branch_id', $branchId)
+        $prefix = sprintf('DO-B%d-%s-', $branchId, date('Ym'));
+        $latest = DeliveryOrder::withoutGlobalScopes()
             ->where('do_number', 'like', $prefix . '%')
-            ->count() + 1;
+            ->orderByDesc('id')
+            ->value('do_number');
 
-        return $prefix . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
+        $nextSeq = 1;
+        if ($latest) {
+            $parts = explode('-', $latest);
+            $nextSeq = ((int) end($parts)) + 1;
+        }
+
+        do {
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $exists = DeliveryOrder::withoutGlobalScopes()->where('do_number', $candidate)->exists();
+            $nextSeq++;
+        } while ($exists);
+
+        return $candidate;
     }
 }
-

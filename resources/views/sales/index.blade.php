@@ -14,7 +14,7 @@
                 <p class="text-xs text-slate-500">Mencakup saluran General Trade (Kanvas & TO) serta Modern Trade (PO Ritel)</p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="{{ route('sales.export') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-sm">
+                <a href="{{ route('sales.export', request()->query()) }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-sm">
                     <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>Unduh CSV</span>
                 </a>
@@ -43,9 +43,12 @@
             <div class="sm:col-span-3">
                 <select name="status" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent bg-white">
                     <option value="">Semua Status</option>
-                    <option value="PENDING_APPROVAL" {{ request('status') === 'PENDING_APPROVAL' ? 'selected' : '' }}>Pending Approval</option>
-                    <option value="APPROVED" {{ request('status') === 'APPROVED' ? 'selected' : '' }}>Approved</option>
-                    <option value="DELIVERED" {{ request('status') === 'DELIVERED' ? 'selected' : '' }}>Delivered</option>
+                    <option value="PENDING_APPROVAL" {{ request('status') === 'PENDING_APPROVAL' ? 'selected' : '' }}>Menunggu Persetujuan</option>
+                    <option value="APPROVED" {{ request('status') === 'APPROVED' ? 'selected' : '' }}>Disetujui</option>
+                    <option value="PROCESSING" {{ request('status') === 'PROCESSING' ? 'selected' : '' }}>Sedang Diproses</option>
+                    <option value="DELIVERED" {{ request('status') === 'DELIVERED' ? 'selected' : '' }}>Selesai Kirim</option>
+                    <option value="COMPLETED" {{ request('status') === 'COMPLETED' ? 'selected' : '' }}>Selesai</option>
+                    <option value="REJECTED" {{ request('status') === 'REJECTED' ? 'selected' : '' }}>Ditolak</option>
                 </select>
             </div>
 
@@ -95,7 +98,7 @@
                         </td>
                         <td class="py-4 px-6 text-right font-bold text-slate-900">Rp {{ number_format($order->grand_total, 0, ',', '.') }}</td>
                         <td class="py-4 px-6 text-center">
-                            @if($order->status === 'DELIVERED')
+                            @if(in_array($order->status, ['DELIVERED', 'COMPLETED']))
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                 Selesai Kirim
                             </span>
@@ -103,9 +106,17 @@
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200">
                                 Disetujui
                             </span>
+                            @elseif($order->status === 'PROCESSING')
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                Diproses
+                            </span>
+                            @elseif(in_array($order->status, ['REJECTED', 'CANCELLED']))
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                                Ditolak
+                            </span>
                             @else
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                                Menunggu Approval
+                                Menunggu Persetujuan
                             </span>
                             @endif
                         </td>

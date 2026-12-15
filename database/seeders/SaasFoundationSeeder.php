@@ -320,6 +320,14 @@ class SaasFoundationSeeder extends Seeder
             ]);
         }
 
+        foreach (['price_lists', 'categories', 'modern_trade_agreements', 'sales_routes', 'customer_visits', 'stock_mutations'] as $extraTable) {
+            if (\Illuminate\Support\Facades\Schema::hasTable($extraTable) && \Illuminate\Support\Facades\Schema::hasColumn($extraTable, 'tenant_id')) {
+                DB::table($extraTable)->whereNull('tenant_id')->update([
+                    'tenant_id' => $tenantAId,
+                ]);
+            }
+        }
+
         // Map seeded users to their RBAC Roles
         $this->mapUsersToRoles();
 

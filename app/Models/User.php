@@ -87,9 +87,18 @@ class User extends Authenticatable
 
     /**
      * Check if user has a specific granular permission.
+     * Supports both hasPermission('finance', 'approve') and dotted hasPermission('finance.approve').
      */
-    public function hasPermission(string $module, string $action): bool
+    public function hasPermission(string $module, ?string $action = null): bool
     {
+        if ($action === null && str_contains($module, '.')) {
+            [$module, $action] = explode('.', $module, 2);
+        }
+
+        if ($action === null || $action === '') {
+            return false;
+        }
+
         return app(RbacService::class)->userHasPermission($this, $module, $action);
     }
 

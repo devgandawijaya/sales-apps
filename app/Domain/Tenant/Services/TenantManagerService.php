@@ -47,21 +47,22 @@ class TenantManagerService
                 ],
             ]);
 
-            // 2. Create Initial Subscription
+            // 2. Create Initial Subscription (marked as trial with Rp 0 until paid activation)
             if ($plan) {
+                $isTrial = ($plan->tier === 'trial' || (float) $plan->price_monthly <= 0);
                 Subscription::create([
                     'tenant_id' => $tenant->id,
                     'plan_id' => $plan->id,
-                    'status' => 'active',
+                    'status' => $isTrial ? 'trial' : 'pending_payment',
                     'billing_cycle' => 'monthly',
                     'current_period_start' => now()->toDateString(),
                     'current_period_end' => now()->addDays(14)->toDateString(),
-                    'amount' => $plan->price_monthly,
+                    'amount' => $isTrial ? 0 : $plan->price_monthly,
                 ]);
             }
 
             // 3. Create Initial Holding Company
-            $company = Company::create([
+            $company = Company::withoutGlobalScopes()->create([
                 'tenant_id' => $tenant->id,
                 'code' => 'CMP-' . strtoupper(Str::random(4)),
                 'name' => $data['company_name'],

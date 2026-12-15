@@ -50,24 +50,6 @@ class RecordPaymentService
             /** @var Customer $customer */
             $customer = Customer::where('id', $customerId)->lockForUpdate()->firstOrFail();
 
-            $paymentNumber = $this->generatePaymentNumber($branchId);
-
-            $payment = Payment::create([
-                'tenant_id' => $tenantId,
-                'branch_id' => $branchId,
-                'customer_id' => $customerId,
-                'payment_number' => $paymentNumber,
-                'payment_date' => Carbon::now()->toDateString(),
-                'payment_method' => $paymentMethod,
-                'amount' => $amount,
-                'bank_name' => $bankName,
-                'reference_no_giro' => $referenceNoGiro,
-                'giro_due_date' => $giroDueDate,
-                'giro_status' => ($paymentMethod === 'GIRO') ? 'PENDING' : 'CLEARED',
-                'notes' => $notes,
-                'created_by' => $userId ?? 1,
-            ]);
-
             // Query outstanding invoices
             $invQuery = Invoice::where('customer_id', $customerId)
                 ->whereIn('status', ['UNPAID', 'PARTIAL', 'OVERDUE'])
@@ -79,10 +61,40 @@ class RecordPaymentService
             }
 
             $invoices = $invQuery->lockForUpdate()->get();
+            $totalOutstanding = (float) $invoices->sum('balance_due');
+
+            if ($invoices->isEmpty() || $totalOutstanding <= 0) {
+                throw new InvalidArgumentException("Pelanggan ini tidak memiliki faktur tagihan yang belum lunas.");
+            }
+
+            if ($amount > $totalOutstanding + 0.01) {
+                $formattedOutstanding = number_format($totalOutstanding, 0, ',', '.');
+                throw new InvalidArgumentException("Nominal pembayaran melebihi total sisa tagihan pelanggan (Maksimal Rp {$formattedOutstanding}).");
+            }
+
+            $paymentNumber = $this->generatePaymentNumber($branchId);
+            $isPendingGiro = ($paymentMethod === 'GIRO');
+
+            $payment = Payment::create([
+                'tenant_id' => $tenantId ?? $customer->tenant_id,
+                'branch_id' => $branchId,
+                'customer_id' => $customerId,
+                'payment_number' => $paymentNumber,
+                'payment_date' => Carbon::now()->toDateString(),
+                'payment_method' => $paymentMethod,
+                'amount' => $amount,
+                'bank_name' => $bankName,
+                'reference_no_giro' => $referenceNoGiro,
+                'giro_due_date' => $giroDueDate,
+                'giro_status' => $isPendingGiro ? 'PENDING' : 'CLEARED',
+                'notes' => $notes,
+                'created_by' => $userId ?? auth()->id() ?? 1,
+            ]);
 
             $remainingAmount = $amount;
             $totalAllocated = 0.0;
 
+            // Allocate across invoices FIFO
             foreach ($invoices as $inv) {
                 if ($remainingAmount <= 0) {
                     break;
@@ -97,22 +109,26 @@ class RecordPaymentService
                     'allocated_amount' => $allocation,
                 ]);
 
-                $newPaid = (float) $inv->paid_amount + $allocation;
-                $newBalance = max(0, $balance - $allocation);
-                $newStatus = ($newBalance <= 0) ? 'PAID' : 'PARTIAL';
+                // Only settle invoice balances immediately when funds are cleared (non-PENDING GIRO)
+                if (!$isPendingGiro) {
+                    $newPaid = (float) $inv->paid_amount + $allocation;
+                    $newBalance = max(0, round($balance - $allocation, 2));
+                    $newStatus = ($newBalance <= 0) ? 'PAID' : 'PARTIAL';
 
-                $inv->update([
-                    'paid_amount' => $newPaid,
-                    'balance_due' => $newBalance,
-                    'status' => $newStatus,
-                ]);
+                    $inv->update([
+                        'paid_amount' => $newPaid,
+                        'balance_due' => $newBalance,
+                        'status' => $newStatus,
+                    ]);
+                }
 
-                $remainingAmount -= $allocation;
+                $remainingAmount = round($remainingAmount - $allocation, 2);
                 $totalAllocated += $allocation;
             }
 
-            // Restore customer's credit limit
-            if ($totalAllocated > 0) {
+            // Restore customer's credit limit only once payment is cleared and customer uses credit
+            $usesCredit = strtoupper((string) $customer->payment_type) !== 'CASH' || (int) $customer->term_of_payment > 0;
+            if (!$isPendingGiro && $usesCredit && $totalAllocated > 0) {
                 $currentCredit = (float) $customer->current_credit_used;
                 $decrementAmount = min($currentCredit, $totalAllocated);
                 if ($decrementAmount > 0) {
@@ -129,7 +145,65 @@ class RecordPaymentService
                     'amount' => $payment->amount,
                     'customer_id' => $payment->customer_id,
                     'allocated_amount' => $totalAllocated,
+                    'giro_status' => $payment->giro_status,
                 ]
+            );
+
+            return $payment->fresh(['customer', 'branch', 'allocations.invoice']);
+        });
+    }
+
+    /**
+     * Clear a PENDING Giro payment, settling allocated invoices and restoring customer credit.
+     */
+    public function clearGiro(int $paymentId): Payment
+    {
+        return DB::transaction(function () use ($paymentId) {
+            /** @var Payment $payment */
+            $payment = Payment::with(['allocations.invoice', 'customer'])
+                ->where('id', $paymentId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($payment->payment_method !== 'GIRO' || $payment->giro_status !== 'PENDING') {
+                throw new InvalidArgumentException("Hanya pembayaran giro berstatus menunggu kliring yang dapat dicairkan.");
+            }
+
+            $totalSettled = 0.0;
+            foreach ($payment->allocations as $alloc) {
+                $inv = Invoice::where('id', $alloc->invoice_id)->lockForUpdate()->first();
+                if (!$inv) {
+                    continue;
+                }
+
+                $applied = min((float) $alloc->allocated_amount, (float) $inv->balance_due);
+                $newPaid = (float) $inv->paid_amount + $applied;
+                $newBalance = max(0, round((float) $inv->balance_due - $applied, 2));
+
+                $inv->update([
+                    'paid_amount' => $newPaid,
+                    'balance_due' => $newBalance,
+                    'status' => $newBalance <= 0 ? 'PAID' : 'PARTIAL',
+                ]);
+
+                $totalSettled += $applied;
+            }
+
+            $customer = Customer::where('id', $payment->customer_id)->lockForUpdate()->first();
+            if ($customer && $totalSettled > 0) {
+                $decrementAmount = min((float) $customer->current_credit_used, $totalSettled);
+                if ($decrementAmount > 0) {
+                    $customer->decrement('current_credit_used', $decrementAmount);
+                }
+            }
+
+            $payment->update(['giro_status' => 'CLEARED']);
+
+            AuditLoggerService::log(
+                action: 'PAYMENT_GIRO_CLEARED',
+                entityType: 'Payment',
+                entityId: (string) $payment->id,
+                newValues: ['giro_status' => 'CLEARED', 'settled_amount' => $totalSettled]
             );
 
             return $payment->fresh(['customer', 'branch', 'allocations.invoice']);
@@ -138,13 +212,24 @@ class RecordPaymentService
 
     protected function generatePaymentNumber(int $branchId): string
     {
-        $prefix = 'PAY-' . date('Ym') . '-';
-        $count = Payment::withoutGlobalScopes()
-            ->where('branch_id', $branchId)
+        $prefix = sprintf('PAY-B%d-%s-', $branchId, date('Ym'));
+        $latest = Payment::withoutGlobalScopes()
             ->where('payment_number', 'like', $prefix . '%')
-            ->count() + 1;
+            ->orderByDesc('id')
+            ->value('payment_number');
 
-        return $prefix . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
+        $nextSeq = 1;
+        if ($latest) {
+            $parts = explode('-', $latest);
+            $nextSeq = ((int) end($parts)) + 1;
+        }
+
+        do {
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $exists = Payment::withoutGlobalScopes()->where('payment_number', $candidate)->exists();
+            $nextSeq++;
+        } while ($exists);
+
+        return $candidate;
     }
 }
-

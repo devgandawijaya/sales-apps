@@ -57,8 +57,15 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Sub-Saluran (Sub-Channel) <span class="text-rose-500">*</span></label>
-                    <input type="text" name="sub_channel" value="{{ old('sub_channel', $customer->sub_channel) }}" required
-                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 uppercase">
+                    @php
+                        $initChannel = old('channel', $customer->channel);
+                        $subOpts = \App\Support\MasterOptions::withExisting(\App\Support\MasterOptions::SUB_CHANNELS[$initChannel] ?? \App\Support\MasterOptions::SUB_CHANNELS['GT'], $customer->sub_channel);
+                    @endphp
+                    <select name="sub_channel" id="subChannelSelect" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach($subOpts as $code => $label)
+                            <option value="{{ $code }}" {{ strtoupper(old('sub_channel', $customer->sub_channel)) === strtoupper($code) ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>
@@ -91,13 +98,17 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Kota / Kabupaten <span class="text-rose-500">*</span></label>
-                    <input type="text" name="city" value="{{ old('city', $customer->city) }}" required
-                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    @php $cityOpts = \App\Support\MasterOptions::withExisting(\App\Support\MasterOptions::allCities(), $customer->city); @endphp
+                    <select name="city" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach($cityOpts as $cityVal => $cityLabel)
+                            <option value="{{ $cityVal }}" {{ old('city', $customer->city) === $cityVal ? 'selected' : '' }}>{{ $cityLabel }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Telepon / WhatsApp</label>
-                    <input type="text" name="phone" value="{{ old('phone', $customer->phone) }}"
+                    <input type="tel" name="phone" value="{{ old('phone', $customer->phone) }}"
                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
 
@@ -121,23 +132,47 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Plafon Kredit (Credit Limit Rp) <span class="text-rose-500">*</span></label>
-                    <input type="number" step="100000" name="credit_limit" value="{{ old('credit_limit', $customer->credit_limit) }}" required
+                    <input type="number" step="any" min="0" name="credit_limit" value="{{ old('credit_limit', $customer->credit_limit) }}" required
                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
                     <span class="text-[11px] text-amber-600 mt-1 block">Saat ini terpakai: Rp {{ number_format($customer->current_credit_used, 0, ',', '.') }}</span>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tenor Pembayaran (TOP Hari) <span class="text-rose-500">*</span></label>
-                    <input type="number" name="term_of_payment" value="{{ old('term_of_payment', $customer->term_of_payment) }}" required min="0" max="180"
-                           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tenor Pembayaran (TOP) <span class="text-rose-500">*</span></label>
+                    @php
+                        $topVal = (int) old('term_of_payment', $customer->term_of_payment);
+                        $topOptions = \App\Support\MasterOptions::PAYMENT_TERMS;
+                        if (!array_key_exists($topVal, $topOptions)) {
+                            $topOptions[$topVal] = "{$topVal} Hari (Data Lama)";
+                            ksort($topOptions);
+                        }
+                    @endphp
+                    <select name="term_of_payment" id="topSelect" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        @foreach($topOptions as $days => $label)
+                            <option value="{{ $days }}" {{ $topVal === (int) $days ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Metode Pembayaran Default <span class="text-rose-500">*</span></label>
-                    <select name="payment_type" required class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                    <select name="payment_type" id="paymentTypeSelect" required onchange="syncPaymentTerm()" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
                         <option value="CREDIT" {{ old('payment_type', $customer->payment_type) === 'CREDIT' ? 'selected' : '' }}>Kredit / Tempo</option>
-                        <option value="CASH" {{ old('payment_type', $customer->payment_type) === 'CASH' ? 'selected' : '' }}>Tunai / COD</option>
+                        <option value="CASH" {{ old('payment_type', $customer->payment_type) === 'CASH' ? 'selected' : '' }}>Tunai</option>
+                        <option value="COD" {{ old('payment_type', $customer->payment_type) === 'COD' ? 'selected' : '' }}>Bayar di Tempat (COD)</option>
                         <option value="GIRO" {{ old('payment_type', $customer->payment_type) === 'GIRO' ? 'selected' : '' }}>Giro / Cek Mundur</option>
+                    </select>
+                </div>
+
+                <div class="sm:col-span-3">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Daftar Harga Khusus Pelanggan (Opsional)</label>
+                    <select name="price_list_id" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
+                        <option value="">-- Gunakan Daftar Harga Default Saluran --</option>
+                        @foreach($priceLists as $pl)
+                            <option value="{{ $pl->id }}" {{ (string) old('price_list_id', $customer->price_list_id) === (string) $pl->id ? 'selected' : '' }}>
+                                {{ $pl->code }} - {{ $pl->name }} ({{ $pl->channel_type }})
+                            </option>
+                        @endforeach
                     </select>
                 </div>
             </div>
@@ -180,7 +215,10 @@
 </div>
 
 <script>
-    function toggleMtaSection() {
+    const subChannelOptions = @json(\App\Support\MasterOptions::SUB_CHANNELS);
+    const initialSubChannel = @json(strtoupper((string) old('sub_channel', $customer->sub_channel)));
+
+    function toggleMtaSection(preserveCurrent = false) {
         const channel = document.getElementById('channelSelect').value;
         const mta = document.getElementById('mtaSection');
         if (channel === 'MT') {
@@ -188,10 +226,42 @@
         } else {
             mta.classList.add('hidden');
         }
+
+        const subSelect = document.getElementById('subChannelSelect');
+        if (subSelect && subChannelOptions[channel]) {
+            const targetVal = preserveCurrent ? initialSubChannel : subSelect.value;
+            subSelect.innerHTML = '';
+            let matched = false;
+            Object.entries(subChannelOptions[channel]).forEach(([code, label]) => {
+                const opt = document.createElement('option');
+                opt.value = code;
+                opt.textContent = `${label} (${code})`;
+                if (code === targetVal) {
+                    opt.selected = true;
+                    matched = true;
+                }
+                subSelect.appendChild(opt);
+            });
+            if (preserveCurrent && !matched && targetVal) {
+                const legacyOpt = document.createElement('option');
+                legacyOpt.value = targetVal;
+                legacyOpt.textContent = `${targetVal} (Data Lama)`;
+                legacyOpt.selected = true;
+                subSelect.prepend(legacyOpt);
+            }
+        }
+    }
+
+    function syncPaymentTerm() {
+        const payType = document.getElementById('paymentTypeSelect')?.value;
+        const topSel = document.getElementById('topSelect');
+        if (topSel && (payType === 'CASH' || payType === 'COD')) {
+            topSel.value = '0';
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        toggleMtaSection();
+        toggleMtaSection(true);
     });
 </script>
 @endsection

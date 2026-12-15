@@ -149,16 +149,20 @@ class InterBranchTransferService
         ?string $vehicleNumber = null
     ): StockTransfer {
         return DB::transaction(function () use ($transferId, $driverName, $vehicleNumber) {
-            $transfer = StockTransfer::where('id', $transferId)->lockForUpdate()->firstOrFail();
+            $transfer = StockTransfer::with(['items.product', 'items.productUnit'])
+                ->where('id', $transferId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             if (!$transfer->isDispatchable()) {
-                throw new InvalidArgumentException("Pengiriman #{$transfer->transfer_number} harus disetujui terlebih dahulu sebelum dikirim (Status: {$transfer->status}).");
+                throw new InvalidArgumentException("Pengiriman #{$transfer->transfer_number} harus disetujui terlebih dahulu sebelum diberangkatkan.");
             }
 
             foreach ($transfer->items as $item) {
-                // Deduct from source warehouse
-                $product = Product::find($item->product_id);
+                $product = $item->product ?? Product::find($item->product_id);
                 $unitCost = $product ? (float) $product->cost_price : 0.0;
+                $conversionFactor = max(1, (int) ($item->productUnit?->conversion_factor ?? 1));
+                $qtySentBaseUom = abs((int) $item->qty_sent) * $conversionFactor;
 
                 $this->stockLedgerService->recordEntry(
                     warehouseId: $transfer->from_warehouse_id,
@@ -168,7 +172,7 @@ class InterBranchTransferService
                     referenceType: 'STOCK_TRANSFER',
                     referenceId: $transfer->id,
                     referenceNumber: $transfer->transfer_number,
-                    qtyChange: -abs($item->qty_sent),
+                    qtyChange: -$qtySentBaseUom,
                     unitCost: $unitCost,
                     notes: "Pengiriman Transfer #{$transfer->transfer_number} menuju Gudang #{$transfer->to_warehouse_id}",
                     userId: $transfer->created_by,
@@ -208,15 +212,18 @@ class InterBranchTransferService
         ?string $receivedNotes = null
     ): StockTransfer {
         return DB::transaction(function () use ($transferId, $receiverId, $receivedItems, $receivedNotes) {
-            $transfer = StockTransfer::where('id', $transferId)->lockForUpdate()->firstOrFail();
+            $transfer = StockTransfer::with(['items.product', 'items.productUnit'])
+                ->where('id', $transferId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             if (!$transfer->isReceivable()) {
-                throw new InvalidArgumentException("Pengiriman #{$transfer->transfer_number} belum berada dalam perjalanan pengiriman (Status: {$transfer->status}).");
+                throw new InvalidArgumentException("Pengiriman #{$transfer->transfer_number} belum berada dalam perjalanan pengiriman.");
             }
 
             $hasDiscrepancy = false;
 
-            // Map received items by item id or product_id
+            // Map received items by item id
             $receivedMap = [];
             foreach ($receivedItems as $itemInput) {
                 $itemId = $itemInput['item_id'] ?? null;
@@ -227,9 +234,16 @@ class InterBranchTransferService
 
             foreach ($transfer->items as $transferItem) {
                 $input = $receivedMap[$transferItem->id] ?? null;
-                $qtyReceived = $input ? (int) $input['qty_received'] : $transferItem->qty_sent;
+                $qtyReceived = $input ? (int) $input['qty_received'] : (int) $transferItem->qty_sent;
                 $condition = $input['condition_status'] ?? 'GOOD';
-                $discrepancy = $qtyReceived - $transferItem->qty_sent;
+
+                if ($qtyReceived < 0 || $qtyReceived > (int) $transferItem->qty_sent) {
+                    throw new InvalidArgumentException(
+                        "Jumlah diterima tidak valid (tidak boleh kurang dari 0 atau melebihi jumlah dikirim sebanyak {$transferItem->qty_sent})."
+                    );
+                }
+
+                $discrepancy = $qtyReceived - (int) $transferItem->qty_sent;
 
                 if ($discrepancy !== 0 || $condition === 'DAMAGED') {
                     $hasDiscrepancy = true;
@@ -241,10 +255,12 @@ class InterBranchTransferService
                     'condition_status' => $condition,
                 ]);
 
-                // Increment stock in destination warehouse for received quantity
-                if ($qtyReceived > 0) {
-                    $product = Product::find($transferItem->product_id);
+                // Increment sellable stock in destination warehouse ONLY for GOOD received goods (converted to Base UOM)
+                if ($qtyReceived > 0 && $condition === 'GOOD') {
+                    $product = $transferItem->product ?? Product::find($transferItem->product_id);
                     $unitCost = $product ? (float) $product->cost_price : 0.0;
+                    $conversionFactor = max(1, (int) ($transferItem->productUnit?->conversion_factor ?? 1));
+                    $qtyReceivedBaseUom = $qtyReceived * $conversionFactor;
 
                     $this->stockLedgerService->recordEntry(
                         warehouseId: $transfer->to_warehouse_id,
@@ -254,7 +270,7 @@ class InterBranchTransferService
                         referenceType: 'STOCK_TRANSFER',
                         referenceId: $transfer->id,
                         referenceNumber: $transfer->transfer_number,
-                        qtyChange: $qtyReceived,
+                        qtyChange: $qtyReceivedBaseUom,
                         unitCost: $unitCost,
                         notes: "Penerimaan Transfer #{$transfer->transfer_number} dari Gudang #{$transfer->from_warehouse_id}",
                         userId: $receiverId,

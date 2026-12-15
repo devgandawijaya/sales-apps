@@ -19,9 +19,10 @@ class SalesPerformanceService
     {
         $tenantId = TenantContext::getTenantId();
         $date = $periodDate ? Carbon::parse($periodDate) : Carbon::now();
-        $startOfMonth = $date->copy()->startOfMonth()->startOfDay()->toDateTimeString();
-        $endOfMonth = $date->copy()->endOfMonth()->endOfDay()->toDateTimeString();
-        $targetPeriodDate = $date->copy()->startOfMonth()->toDateString();
+        // Use DATE strings (YYYY-MM-DD) so SQLite & PostgreSQL compare DATE columns identically including the 1st of the month
+        $startOfMonth = $date->copy()->startOfMonth()->toDateString();
+        $endOfMonth = $date->copy()->endOfMonth()->toDateString();
+        $targetPeriodDate = $startOfMonth;
 
         // 1. Total Actual Omzet this month
         $soQuery = DB::table('sales_orders')

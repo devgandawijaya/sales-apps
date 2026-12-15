@@ -34,48 +34,48 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Kantor Cabang *</label>
-                        <select name="branch_id" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="branch_id" id="returnBranchSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             @foreach($branches as $b)
-                                <option value="{{ $b->id }}">{{ $b->name }}</option>
+                                <option value="{{ $b->id }}" {{ old('branch_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
                             @endforeach
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Pelanggan Pengaju *</label>
-                        <select name="customer_id" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="customer_id" id="returnCustomerSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             <option value="">-- Pilih Pelanggan --</option>
                             @foreach($customers as $c)
-                                <option value="{{ $c->id }}">{{ $c->name }} ({{ $c->channel }})</option>
+                                <option value="{{ $c->id }}" data-branch="{{ $c->branch_id }}" {{ old('customer_id') == $c->id ? 'selected' : '' }}>{{ $c->name }} ({{ $c->channel }})</option>
                             @endforeach
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Tipe Kondisi Retur *</label>
-                        <select name="return_type" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-semibold">
-                            <option value="BAD_STOCK_DAMAGED">Bad Stock - Rusak Fisik / Bocor / Pecah</option>
-                            <option value="BAD_STOCK_EXPIRED">Bad Stock - Kedaluwarsa (Expired)</option>
-                            <option value="GOOD_STOCK">Good Stock - Barang Masih Bagus / Batal Toko</option>
+                        <select name="return_type" id="returnTypeSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-semibold">
+                            <option value="BAD_STOCK_DAMAGED" {{ old('return_type', 'BAD_STOCK_DAMAGED') === 'BAD_STOCK_DAMAGED' ? 'selected' : '' }}>Bad Stock - Rusak Fisik / Bocor / Pecah</option>
+                            <option value="BAD_STOCK_EXPIRED" {{ old('return_type') === 'BAD_STOCK_EXPIRED' ? 'selected' : '' }}>Bad Stock - Kedaluwarsa (Expired)</option>
+                            <option value="GOOD_STOCK" {{ old('return_type') === 'GOOD_STOCK' ? 'selected' : '' }}>Good Stock - Barang Masih Bagus / Batal Toko</option>
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Gudang Alokasi Masuk *</label>
-                        <select name="warehouse_id" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="warehouse_id" id="returnWarehouseSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             @foreach($warehouses as $wh)
-                                <option value="{{ $wh->id }}">{{ $wh->name }} ({{ $wh->type }})</option>
+                                <option value="{{ $wh->id }}" data-type="{{ $wh->type }}" data-branch="{{ $wh->branch_id }}" {{ old('warehouse_id') == $wh->id ? 'selected' : '' }}>{{ $wh->name }} ({{ $wh->type }})</option>
                             @endforeach
                         </select>
-                        <span class="text-[10px] text-slate-400 mt-0.5 block">Saran: Pilih Gudang Karantina Bad Stock jika barang rusak.</span>
+                        <span class="text-[10px] text-slate-400 mt-0.5 block">Saran otomatis: Gudang Bad Stock dipilih untuk barang rusak/expired.</span>
                     </div>
 
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Referensi Faktur Penjualan Asal (Opsional)</label>
-                        <select name="invoice_id" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="invoice_id" id="returnInvoiceSelect" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
                             <option value="">-- Tanpa Referensi Faktur Spesifik --</option>
                             @foreach($invoices as $inv)
-                                <option value="{{ $inv->id }}">{{ $inv->invoice_number }} - {{ $inv->customer?->name }} (Rp {{ number_format($inv->grand_total, 0, ',', '.') }})</option>
+                                <option value="{{ $inv->id }}" data-customer="{{ $inv->customer_id }}" {{ old('invoice_id') == $inv->id ? 'selected' : '' }}>{{ $inv->invoice_number }} - {{ $inv->customer?->name }} (Rp {{ number_format($inv->grand_total, 0, ',', '.') }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -89,26 +89,26 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Produk *</label>
-                        <select name="product_id" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <select name="product_id" id="returnProductSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                            <option value="">-- Pilih Produk --</option>
                             @foreach($products as $p)
-                                <option value="{{ $p->id }}">{{ $p->sku }} - {{ $p->name }}</option>
+                                <option value="{{ $p->id }}" data-cost="{{ (float) $p->cost_price }}" {{ old('product_id') == $p->id ? 'selected' : '' }}>{{ $p->sku }} - {{ $p->name }}</option>
                             @endforeach
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Satuan UOM *</label>
-                        <select name="product_unit_id" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
-                            @foreach($products->flatMap->units->unique('id') as $u)
-                                <option value="{{ $u->id }}">{{ $u->unit_name }} (Isi: {{ $u->conversion_factor }})</option>
-                            @endforeach
+                        <select name="product_unit_id" id="returnUnitSelect" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                            <option value="">-- Pilih Produk Dulu --</option>
                         </select>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Batch / Lot *</label>
-                        <input type="text" name="batch_number" value="{{ old('batch_number', 'LOT-' . date('Ym') . '-RET') }}" required
+                        <input type="text" name="batch_number" id="returnBatchInput" list="return-batch-options" value="{{ old('batch_number') }}" required placeholder="Pilih batch produk..."
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono">
+                        <datalist id="return-batch-options"></datalist>
                     </div>
 
                     <div>
@@ -119,17 +119,129 @@
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Satuan Pengembalian (IDR) *</label>
-                        <input type="number" step="0.01" name="unit_price" value="{{ old('unit_price', 100000) }}" min="0" required
+                        <input type="number" step="any" name="unit_price" id="returnUnitPriceInput" value="{{ old('unit_price') }}" min="0" required placeholder="Otomatis terisi sesuai satuan"
                                class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white font-mono font-bold">
                     </div>
 
                     <div class="sm:col-span-3">
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Alasan Retur</label>
-                        <input type="text" name="reason" value="{{ old('reason') }}" placeholder="Contoh: Kemasan pecah saat penurunan muatan armada kirim"
-                               class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Alasan Retur Standar *</label>
+                        <select name="reason" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">
+                            <option value="">-- Pilih Alasan Retur --</option>
+                            @foreach($returnReasons ?? [] as $rVal => $rLabel)
+                                <option value="{{ $rVal }}" {{ old('reason') === $rVal ? 'selected' : '' }}>{{ $rLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="sm:col-span-3">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
+                        <textarea name="notes" rows="2" placeholder="Detail kronologi kerusakan, kondisi segel, atau catatan supir..." class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white">{{ old('notes') }}</textarea>
                     </div>
                 </div>
             </div>
+
+            <script>
+            (function () {
+                const unitMap = @json($unitMapPayload ?? []);
+                const batchMap = @json($batchMapPayload ?? []);
+
+                const branchSel = document.getElementById('returnBranchSelect');
+                const customerSel = document.getElementById('returnCustomerSelect');
+                const returnTypeSel = document.getElementById('returnTypeSelect');
+                const warehouseSel = document.getElementById('returnWarehouseSelect');
+                const invoiceSel = document.getElementById('returnInvoiceSelect');
+                const productSel = document.getElementById('returnProductSelect');
+                const unitSel = document.getElementById('returnUnitSelect');
+                const batchList = document.getElementById('return-batch-options');
+                const batchInput = document.getElementById('returnBatchInput');
+                const priceInput = document.getElementById('returnUnitPriceInput');
+
+                function filterInvoicesByCustomer() {
+                    const custId = customerSel.value;
+                    Array.from(invoiceSel.options).forEach(function (opt) {
+                        if (!opt.value) return;
+                        const match = !custId || opt.dataset.customer === custId;
+                        opt.hidden = !match;
+                        opt.disabled = !match;
+                    });
+                    if (invoiceSel.selectedOptions[0]?.disabled) {
+                        invoiceSel.value = '';
+                    }
+                    const selCust = customerSel.options[customerSel.selectedIndex];
+                    if (selCust && selCust.dataset.branch) {
+                        branchSel.value = selCust.dataset.branch;
+                    }
+                }
+
+                function suggestWarehouseByReturnType() {
+                    const isBad = returnTypeSel.value.startsWith('BAD_STOCK');
+                    const preferred = Array.from(warehouseSel.options).find(opt => {
+                        const type = (opt.dataset.type || '').toUpperCase();
+                        return isBad ? type.includes('BAD') : !type.includes('BAD');
+                    });
+                    if (preferred && !@json((bool) old('warehouse_id'))) {
+                        warehouseSel.value = preferred.value;
+                    }
+                }
+
+                function syncProductUnitsAndBatches() {
+                    const prodId = productSel.value;
+                    const units = unitMap[prodId] || [];
+                    const oldUnit = @json(old('product_unit_id'));
+                    unitSel.innerHTML = '';
+
+                    if (!units.length) {
+                        unitSel.innerHTML = '<option value="">-- Pilih Produk Dulu --</option>';
+                    } else {
+                        units.forEach(function (u, idx) {
+                            const opt = document.createElement('option');
+                            opt.value = u.id;
+                            opt.dataset.factor = u.factor;
+                            opt.textContent = u.label;
+                            if (oldUnit ? String(oldUnit) === String(u.id) : idx === 0) opt.selected = true;
+                            unitSel.appendChild(opt);
+                        });
+                    }
+
+                    // Populate batch suggestions from real inventory
+                    const batches = batchMap[prodId] || [];
+                    batchList.innerHTML = '';
+                    batches.forEach(function (b) {
+                        const opt = document.createElement('option');
+                        opt.value = b;
+                        batchList.appendChild(opt);
+                    });
+                    if (!batchInput.value && batches.length > 0) {
+                        batchInput.value = batches[0];
+                    }
+
+                    syncSuggestedPrice();
+                }
+
+                function syncSuggestedPrice() {
+                    const prodOpt = productSel.options[productSel.selectedIndex];
+                    const unitOpt = unitSel.options[unitSel.selectedIndex];
+                    if (!prodOpt || !unitOpt || !prodOpt.dataset.cost) return;
+                    const cost = parseFloat(prodOpt.dataset.cost) || 0;
+                    const factor = parseInt(unitOpt.dataset.factor || '1', 10) || 1;
+                    if (cost > 0) {
+                        priceInput.value = Math.round(cost * factor);
+                    }
+                }
+
+                customerSel.addEventListener('change', filterInvoicesByCustomer);
+                returnTypeSel.addEventListener('change', suggestWarehouseByReturnType);
+                productSel.addEventListener('change', function () {
+                    batchInput.value = '';
+                    syncProductUnitsAndBatches();
+                });
+                unitSel.addEventListener('change', syncSuggestedPrice);
+
+                filterInvoicesByCustomer();
+                suggestWarehouseByReturnType();
+                syncProductUnitsAndBatches();
+            })();
+            </script>
 
             <!-- Submit Button -->
             <div class="flex items-center justify-end space-x-3 pt-4 border-t border-slate-100">
