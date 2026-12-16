@@ -1,0 +1,133 @@
+{
+  "module_no": "04",
+  "slug": "modul-04-pelanggan-kredit-kontrak-mt",
+  "pptx_filename": "Modul_04_Data_Pelanggan_Kredit_dan_Kontrak_MT.pptx",
+  "module_name": "Modul 04: Data Pelanggan, Plafon Kredit & Kontrak Modern Trade (MTA)",
+  "guide_title": "Panduan Registrasi Toko GT/MT, Pengaturan Plafon Kredit, Kontrak MTA & Kenaikan Limit Sementara",
+  "target_roles": "Admin Sales, Salesman GT, Key Account Manager (MT), Manajer Cabang, Tim Keuangan",
+  "version": "v2.0 — Enterprise Multi-Branch SaaS",
+  "accent_hex": "047857",
+  "overview": {
+    "purpose": "Mengelola seluruh basis data toko tradisional (General Trade) dan jaringan ritel modern (Modern Trade), mengendalikan batas kredit agar piutang tetap sehat, mencatat kontrak dagang MTA, serta menyediakan alur persetujuan kenaikan plafon kredit sementara saat musim ramai.",
+    "sub_features": [
+      "Direktori Pelanggan & Filter (/customers) — pencarian cepat, filter saluran GT/MT & cabang, indikator pemanfaatan plafon kredit",
+      "Registrasi & Edit Pelanggan (/customers/create & /edit) — data toko, koordinat GPS/geofence, tipe pembayaran, TOP, daftar harga khusus, & kontrak MTA",
+      "Profil Pelanggan & Riwayat Transaksi (/customers/{id}) — rekap order, faktur, histori perubahan plafon kredit",
+      "Pengajuan & Persetujuan Temporary Credit Override — kenaikan limit sementara dengan masa berlaku otomatis kedaluwarsa"
+    ],
+    "prerequisites": [
+      "Cabang distribusi sudah terdaftar.",
+      "Daftar Harga GT/MT sebaiknya sudah dibuat agar dapat langsung dihubungkan ke pelanggan."
+    ]
+  },
+  "steps": [
+    {
+      "step_no": 1,
+      "title": "Mencari & Memantau Rasio Kredit di Direktori Pelanggan",
+      "screen_name": "Halaman Direktori Pelanggan Distribusi",
+      "route": "/customers",
+      "screenshot": "[SCREENSHOT: modul-04-langkah-1.png]",
+      "arrow_guide": {
+        "target_element": "4 Kartu Ringkasan (Total, GT, MT, Total Plafon), kolom pencarian, filter Saluran/Cabang, dan tombol biru '+ Tambah Pelanggan Baru'",
+        "position": "Bagian atas halaman /customers",
+        "direction": "Panah merah menunjuk tombol '+ Tambah Pelanggan Baru' di kanan atas dan bilah pemanfaatan kredit di tabel"
+      },
+      "instruction": {
+        "action": "Buka menu 'Data Pelanggan & Kredit'. Gunakan kolom pencarian atau filter Saluran (GT/MT) dan Cabang untuk menemukan toko. Pantau kolom 'Pemanfaatan' untuk melihat persentase kredit terpakai. Klik '+ Tambah Pelanggan Baru' untuk mendaftarkan toko baru.",
+        "example_input": "Filter Saluran: Modern Trade (MT) | Cari: Makmur",
+        "validation": "Hanya pelanggan milik perusahaan Anda yang ditampilkan.",
+        "system_response": "Tabel menampilkan daftar pelanggan beserta status aktif, plafon kredit, kredit terpakai, dan persentase pemanfaatannya."
+      }
+    },
+    {
+      "step_no": 2,
+      "title": "Mengisi Identitas Toko, Saluran GT/MT & Lokasi GPS",
+      "screen_name": "Formulir Registrasi Pelanggan Baru",
+      "route": "/customers/create",
+      "screenshot": "[SCREENSHOT: modul-04-langkah-2.png]",
+      "arrow_guide": {
+        "target_element": "Kolom 'Nama Toko/Pelanggan', 'Nama Pemilik', dropdown 'Cabang', 'Saluran (GT/MT)', 'Sub-Saluran', 'Alamat', 'Kota', serta 'Latitude/Longitude'",
+        "position": "Bagian atas dan tengah formulir /customers/create",
+        "direction": "Panah biru menyorot pilihan Saluran GT/MT yang otomatis menyesuaikan daftar Sub-Saluran"
+      },
+      "instruction": {
+        "action": "Isi nama toko, pemilik, kontak, alamat, dan kota. Pilih Cabang penanggung jawab, Saluran (GT atau MT), dan Sub-Saluran (mis. GROSIR/WARUNG untuk GT atau MINIMARKET/SUPERMARKET untuk MT). Masukkan koordinat GPS bila tersedia.",
+        "example_input": "Nama: Toko Sembako Berkah | Saluran: GT | Sub-Saluran: GROSIR | Kota: Jakarta Timur",
+        "validation": "Sub-Saluran harus sesuai dengan Saluran yang dipilih (GT tidak boleh memilih sub-saluran MT). Kode pelanggan (CUST-...) dibuat otomatis oleh sistem.",
+        "system_response": "Jika memilih saluran MT, bagian formulir Kontrak Dagang (MTA) otomatis terbuka untuk diisi."
+      }
+    },
+    {
+      "step_no": 3,
+      "title": "Mengatur Metode Pembayaran, TOP, Plafon Kredit & Kontrak MTA",
+      "screen_name": "Formulir Pelanggan — Seksi Kredit & Kontrak Modern Trade",
+      "route": "/customers/create",
+      "screenshot": "[SCREENSHOT: modul-04-langkah-3.png]",
+      "arrow_guide": {
+        "target_element": "Dropdown 'Tipe Pembayaran', kolom 'TOP (Hari)', 'Plafon Kredit', 'Daftar Harga', serta kolom MTA (Listing Fee, Slotting Fee, Rebate %) & tombol 'Simpan Pelanggan'",
+        "position": "Bagian bawah formulir /customers/create",
+        "direction": "Panah hijau menunjuk 'Plafon Kredit' (1), seksi Kontrak MTA (2), dan tombol 'Simpan Pelanggan' di kanan bawah (3)"
+      },
+      "instruction": {
+        "action": "Pilih Tipe Pembayaran (CASH, COD, CREDIT, atau GIRO), isi TOP hari dan Plafon Kredit, lalu tautkan Daftar Harga bila perlu. Untuk pelanggan MT, lengkapi persentase Off-Invoice Rebate serta biaya Listing/Slotting Fee, kemudian klik 'Simpan Pelanggan'.",
+        "example_input": "Tipe: CREDIT | TOP: 14 hari | Plafon: Rp 25.000.000 | (MT: Rebate 2.5%)",
+        "validation": "Pelanggan dengan tipe CASH atau COD otomatis dikunci pada TOP = 0 hari agar tidak terjadi piutang tak disengaja.",
+        "system_response": "Pelanggan tersimpan dengan kode unik otomatis (CUST-GT/MT-YYMM-0001) dan kontrak MTA (MTA-YYYYMM-0001) untuk pelanggan MT."
+      }
+    },
+    {
+      "step_no": 4,
+      "title": "Melihat Profil Pelanggan & Riwayat Perubahan Plafon Kredit",
+      "screen_name": "Halaman Profil Pelanggan & Rekam Transaksi",
+      "route": "/customers/{id}",
+      "screenshot": "[SCREENSHOT: modul-04-langkah-4.png]",
+      "arrow_guide": {
+        "target_element": "Kartu Plafon Kredit (Limit Dasar, Override Aktif, Limit Efektif, Kredit Terpakai) & tabel 'Riwayat Perubahan Kredit'",
+        "position": "Bagian atas dan bawah halaman detail /customers/{id}",
+        "direction": "Panah biru menyorot kartu Limit Efektif dan tabel histori perubahan kredit"
+      },
+      "instruction": {
+        "action": "Klik nama pelanggan di daftar pelanggan untuk membuka halaman detailnya. Periksa sisa kredit tersedia, riwayat pesanan terakhir, serta catatan setiap perubahan limit kredit.",
+        "example_input": "Klik 'Toko Sembako Berkah' pada tabel direktori",
+        "validation": "Setiap perubahan limit kredit permanen maupun sementara tercatat beserta nama pengaju, penyetuju, dan alasannya.",
+        "system_response": "Halaman menampilkan profil lengkap 360 derajat pelanggan secara real-time."
+      }
+    },
+    {
+      "step_no": 5,
+      "title": "Mengajukan Kenaikan Plafon Kredit Sementara (Temporary Credit Override)",
+      "screen_name": "Profil Pelanggan — Form Pengajuan Override Kredit",
+      "route": "/customers/{id}",
+      "screenshot": "[SCREENSHOT: modul-04-langkah-5.png]",
+      "arrow_guide": {
+        "target_element": "Form 'Ajukan Kenaikan Limit Sementara' (Nominal Tambahan, Berlaku Hingga Tanggal, Alasan Pengajuan) dan tombol submit",
+        "position": "Panel kanan/bawah pada halaman /customers/{id}",
+        "direction": "Panah oranye mengarah ke input Nominal Tambahan (1), Tanggal Berakhir (2), dan tombol 'Ajukan Override' (3)"
+      },
+      "instruction": {
+        "action": "Saat toko membutuhkan pesanan besar musiman (misal menjelang hari raya), masukkan nominal tambahan plafon, tentukan tanggal berakhirnya, tulis alasan bisnis yang jelas, lalu kirim pengajuan.",
+        "example_input": "Tambahan Limit: Rp 15.000.000 | Berlaku s/d: 2026-12-31 | Alasan: Lonjakan order akhir tahun, rekam bayar lancar",
+        "validation": "Pengajuan berstatus PENDING dan belum menambah limit efektif sampai disetujui tim Keuangan/Pimpinan.",
+        "system_response": "Pengajuan tersimpan dan langsung muncul pada Panel Peringatan Dashboard serta daftar persetujuan di Modul Keuangan."
+      }
+    },
+    {
+      "step_no": 6,
+      "title": "Menyetujui Override Kredit & Menonaktifkan Pelanggan Secara Aman",
+      "screen_name": "Halaman Keuangan (Approval Override) & Direktori Pelanggan",
+      "route": "/finance & /customers",
+      "screenshot": "[SCREENSHOT: modul-04-langkah-6.png]",
+      "arrow_guide": {
+        "target_element": "Tombol hijau '✓ Setujui' pada seksi 'Persetujuan Kenaikan Plafon Kredit Sementara' di /finance, serta tombol 'Nonaktifkan/Hapus' di /customers",
+        "position": "Bagian bawah halaman /finance dan kolom Aksi pada /customers",
+        "direction": "Panah hijau menunjuk '✓ Setujui' untuk mengaktifkan limit sementara"
+      },
+      "instruction": {
+        "action": "Tim Keuangan meninjau pengajuan di halaman Keuangan lalu klik '✓ Setujui' (atau Tolak). Untuk menonaktifkan toko yang sudah berhenti bertransaksi, klik tombol Hapus pada daftar pelanggan.",
+        "example_input": "Klik '✓ Setujui' pada pengajuan Toko Sembako Berkah",
+        "validation": "Pelanggan yang sudah memiliki riwayat pesanan/faktur tidak akan dihapus permanen melainkan otomatis diubah menjadi Non-Aktif agar jejak pembukuan tetap utuh. Override otomatis kedaluwarsa melewati tanggal berakhir.",
+        "system_response": "Limit efektif pelanggan langsung meningkat sesuai nominal override dan dapat segera digunakan untuk menyetujui Sales Order."
+      }
+    }
+  ]
+}

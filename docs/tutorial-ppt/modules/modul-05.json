@@ -1,0 +1,188 @@
+{
+  "module_no": "05",
+  "slug": "modul-05-penjualan-dan-distribusi-o2c",
+  "pptx_filename": "Modul_05_Penjualan_dan_Distribusi_O2C.pptx",
+  "module_name": "Modul 05: Penjualan & Distribusi (Order-to-Cash)",
+  "guide_title": "Panduan Lengkap Penawaran Harga, Sales Order Multi-Item, Persetujuan, Surat Jalan, Retur & Target Sales",
+  "target_roles": "Salesman GT, Key Account Manager (MT), Admin Sales, Manajer Cabang, Dispatcher Gudang",
+  "version": "v2.0 — Enterprise Multi-Branch SaaS",
+  "accent_hex": "2563EB",
+  "overview": {
+    "purpose": "Mengatur seluruh siklus penjualan dari awal sampai akhir (Order-to-Cash): mulai dari pembuatan Surat Penawaran Harga, pencatatan Sales Order GT/MT multi-item, persetujuan kredit & komersial, pengiriman barang via Surat Jalan penuh/parsial, penanganan Retur Penjualan, hingga evaluasi Target & Leaderboard Salesman.",
+    "sub_features": [
+      "Surat Penawaran Harga (/quotations) — penawaran multi-item dengan pajak per-SKU & konversi 1-klik ke SO",
+      "Pesanan Penjualan (/sales-orders) — multi-item, diskon majemuk, free goods otomatis, pembatalan SO & ekspor CSV",
+      "Persetujuan Pesanan (/sales-approvals) — approval/reject dengan proteksi faktur menunggak & plafon kredit efektif",
+      "Surat Jalan Pengiriman (/delivery-orders) — kirim penuh/parsial, penugasan sopir/kendaraan, konfirmasi terima & cetak",
+      "Retur Penjualan (/sales-returns) — retur multi-item Good Stock / Bad Stock + persetujuan/penolakan",
+      "Target Penjualan & Leaderboard (/sales-targets) — target bulanan salesman & peringkat pencapaian"
+    ],
+    "prerequisites": [
+      "Master Produk + Satuan, Daftar Harga aktif, Data Pelanggan, dan Stok tersedia di Gudang asal."
+    ]
+  },
+  "steps": [
+    {
+      "step_no": 1,
+      "title": "Membuat Surat Penawaran Harga (Sales Quotation)",
+      "screen_name": "Formulir Buat Penawaran Harga",
+      "route": "/quotations/create",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-1.png]",
+      "arrow_guide": {
+        "target_element": "Dropdown Cabang, Pelanggan, Tanggal Berlaku, baris item (Produk, Satuan, Qty, Harga/Diskon), tombol '+ Tambah Baris', dan tombol Simpan",
+        "position": "Formulir utama halaman /quotations/create",
+        "direction": "Panah biru menunjuk pilihan Pelanggan (1), baris item produk (2), dan tombol Simpan di kanan bawah (3)"
+      },
+      "instruction": {
+        "action": "Buka menu 'Surat Penawaran Harga' → klik '+ Buat Penawaran Baru'. Pilih Cabang & Pelanggan, tentukan tanggal berlaku (expiry date), tambahkan satu atau beberapa produk beserta satuan & qty, lalu simpan.",
+        "example_input": "Pelanggan: Supermarket Makmur | Berlaku s/d: +14 hari | Item: 10 KARTON Susu UHT + 5 KARTON Teh Melati",
+        "validation": "Pajak dihitung otomatis sesuai tarif pajak masing-masing SKU (PPN / Bebas PPN). Satuan wajib milik produk terkait.",
+        "system_response": "Penawaran harga tersimpan dengan nomor otomatis (QUO-B1-YYYYMM-0001) dan harga dibekukan sesuai penawaran."
+      }
+    },
+    {
+      "step_no": 2,
+      "title": "Mengonversi Penawaran Harga Menjadi Sales Order (1-Klik)",
+      "screen_name": "Halaman Detail Penawaran Harga",
+      "route": "/quotations/{id}",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-2.png]",
+      "arrow_guide": {
+        "target_element": "Tombol 'Konversi ke Sales Order' di header kanan atas, lalu modal pemilihan Gudang Pengirim",
+        "position": "Pojok kanan atas halaman /quotations/{id} dan modal 'Konversi ke Sales Order'",
+        "direction": "Panah hijau mengarah ke tombol 'Konversi ke Sales Order' (1) lalu dropdown Gudang di modal (2)"
+      },
+      "instruction": {
+        "action": "Buka detail penawaran yang telah disetujui pelanggan, klik 'Konversi ke Sales Order', pilih Gudang pengirim barang, lalu konfirmasi.",
+        "example_input": "Gudang Pengirim: Gudang Utama Jakarta",
+        "validation": "Penawaran yang sudah kedaluwarsa, ditolak, atau sudah pernah dikonversi otomatis diblokir agar tidak ganda.",
+        "system_response": "Sistem membuat Sales Order baru dengan harga persis seperti penawaran dan langsung mengunci reservasi stok FEFO."
+      }
+    },
+    {
+      "step_no": 3,
+      "title": "Membuat Pesanan Penjualan (Sales Order) Langsung — Multi-Item GT/MT",
+      "screen_name": "Formulir Buat Pesanan Penjualan Baru",
+      "route": "/sales-orders/create",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-3.png]",
+      "arrow_guide": {
+        "target_element": "Pilihan Cabang, Pelanggan, Gudang, Tipe Order (Taking Order / Kanvas / Modern Trade PO), kolom 'Nomor PO MT', tabel Multi-Item, dan tombol Simpan",
+        "position": "Formulir utama /sales-orders/create",
+        "direction": "Panah merah menyorot kolom 'Nomor PO MT' (khusus pelanggan MT) dan tombol '+ Tambah Item' untuk multi-produk"
+      },
+      "instruction": {
+        "action": "Klik '+ Buat Pesanan Baru' di sidebar. Pilih Cabang, Pelanggan, Gudang, dan Tipe Order. Untuk pelanggan Modern Trade, wajib isi Nomor PO resmi pelanggan. Tambahkan 1 atau lebih baris produk (Produk, Satuan, Qty, Diskon), lalu klik Simpan.",
+        "example_input": "Pelanggan: Toko Berkah (GT) | Tipe: TAKING_ORDER | Item 1: 10 KARTON Susu UHT | Item 2: 5 DUS Biskuit",
+        "validation": "Nomor PO MT tidak boleh duplikat untuk pelanggan yang sama. Jika memenuhi syarat promo, item bonus (Free Goods) otomatis ditambahkan dengan harga Rp 0.",
+        "system_response": "Sales Order terbentuk (SO-GT-1-YYYYMMDD-0001) berstatus PENDING_APPROVAL dengan stok FEFO ter-reservasi."
+      }
+    },
+    {
+      "step_no": 4,
+      "title": "Menyetujui atau Menolak Pesanan di Antrean Approval",
+      "screen_name": "Halaman Persetujuan Pesanan Penjualan",
+      "route": "/sales-approvals",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-4.png]",
+      "arrow_guide": {
+        "target_element": "Filter Cabang & Tanggal di atas, lalu tombol hijau 'Setujui' dan tombol merah 'Tolak' (dengan kolom alasan wajib) di baris tiap pesanan",
+        "position": "Tabel antrean halaman /sales-approvals",
+        "direction": "Panah hijau menunjuk 'Setujui' dan panah merah menunjuk 'Tolak' pada baris SO berstatus PENDING_APPROVAL"
+      },
+      "instruction": {
+        "action": "Manajer Cabang / Supervisor membuka menu 'Persetujuan Pesanan', memeriksa nilai pesanan, sisa plafon kredit efektif (termasuk override aktif), dan status tunggakan pelanggan, lalu klik 'Setujui' atau 'Tolak' dengan mengisi alasan penolakan.",
+        "example_input": "Aksi: Klik 'Setujui' (atau klik 'Tolak' dengan alasan: 'Diskon melebihi batas kebijakan cabang')",
+        "validation": "Jika pelanggan memiliki faktur menunggak melewati masa tenggang (>7 hari overdue) atau melewati plafon kredit efektif, sistem otomatis memblokir persetujuan.",
+        "system_response": "Jika disetujui, status SO menjadi APPROVED dan siap dibuatkan Surat Jalan. Jika ditolak, reservasi stok & kredit pelanggan otomatis dikembalikan."
+      }
+    },
+    {
+      "step_no": 5,
+      "title": "Membatalkan SO (Sebelum Kirim) & Ekspor Daftar SO ke CSV",
+      "screen_name": "Halaman Detail SO & Daftar Pesanan Penjualan",
+      "route": "/sales-orders & /sales-orders/{id}",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-5.png]",
+      "arrow_guide": {
+        "target_element": "Tombol 'Batalkan Pesanan (Cancel SO)' di halaman detail SO, serta tombol 'Ekspor CSV' di kanan atas halaman daftar /sales-orders",
+        "position": "Header detail /sales-orders/{id} dan filter daftar /sales-orders",
+        "direction": "Panah oranye menunjuk tombol 'Batalkan Pesanan' dan panah biru menunjuk 'Ekspor CSV'"
+      },
+      "instruction": {
+        "action": "Jika SO yang sudah disetujui batal dikirim (dan belum memiliki Surat Jalan aktif), buka detail SO lalu klik 'Batalkan Pesanan' dan tulis alasannya. Untuk pelaporan Excel, atur filter Tanggal/Cabang/Saluran di daftar SO lalu klik 'Ekspor CSV'.",
+        "example_input": "Alasan Pembatalan: Pelanggan meminta penjadwalan ulang bulan depan",
+        "validation": "SO yang sudah memiliki Surat Jalan aktif tidak dapat dibatalkan langsung (harus melalui alur retur setelah pengiriman).",
+        "system_response": "Status SO berubah menjadi CANCELLED, stok reservasi & kredit dilepas penuh. File CSV berisi kolom lengkap termasuk Nomor PO MT dan Nama Salesman."
+      }
+    },
+    {
+      "step_no": 6,
+      "title": "Membuat Surat Jalan Pengiriman (Penuh atau Parsial Per Item)",
+      "screen_name": "Formulir Buat Surat Jalan Pengiriman",
+      "route": "/delivery-orders/create",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-6.png]",
+      "arrow_guide": {
+        "target_element": "Dropdown 'Pilih Sales Order (APPROVED)', input 'Qty Dikirim' per baris item (bisa parsial), kolom 'Nama Sopir', 'Pelat Kendaraan', 'Tipe Pengiriman', dan tombol 'Terbitkan Surat Jalan'",
+        "position": "Formulir /delivery-orders/create",
+        "direction": "Panah biru menunjuk kolom Qty Dikirim (1), Nama Sopir & Pelat Nomor (2), dan tombol Submit (3)"
+      },
+      "instruction": {
+        "action": "Buka menu 'Surat Jalan Pengiriman' → klik '+ Buat Surat Jalan'. Pilih SO berstatus APPROVED, sesuaikan jumlah kirim tiap barang (penuh atau parsial bila dikirim bertahap), isi Nama Sopir & Pelat Kendaraan, lalu terbitkan Surat Jalan.",
+        "example_input": "SO: SO-GT-1-... | Qty Kirim: 6 dari 10 KARTON (parsial) | Sopir: Budi | Pelat: B 9482 SXZ",
+        "validation": "Jumlah kirim tidak boleh melebihi sisa kuantitas pesanan yang belum dikirim; stok diambil berurutan FEFO (kedaluwarsa terdekat lebih dulu).",
+        "system_response": "Surat Jalan terbit (DO-B1-YYYYMM-0001), stok gudang berkurang tercatat di Buku Besar Stok, dan sisa qty SO tetap terbuka untuk pengiriman tahap berikutnya."
+      }
+    },
+    {
+      "step_no": 7,
+      "title": "Mencetak Surat Jalan & Mengonfirmasi Penerimaan Barang di Toko",
+      "screen_name": "Halaman Detail Surat Jalan Pengiriman",
+      "route": "/delivery-orders/{id}",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-7.png]",
+      "arrow_guide": {
+        "target_element": "Tombol 'Cetak Surat Jalan' di kanan atas, tombol 'Berangkatkan Armada', serta form 'Konfirmasi Barang Diterima' (Nama Penerima) di bagian bawah",
+        "position": "Header & panel konfirmasi pada /delivery-orders/{id}",
+        "direction": "Panah hijau menunjuk 'Cetak Surat Jalan' (1) dan tombol 'Konfirmasi Diterima' (2)"
+      },
+      "instruction": {
+        "action": "Klik 'Cetak Surat Jalan' untuk mencetak dokumen pengantar resmi bagi sopir. Setelah barang sampai dan ditandatangani toko, isi Nama Penerima pada form konfirmasi lalu klik 'Konfirmasi Diterima'.",
+        "example_input": "Nama Penerima: Pak Joko (Pemilik Toko)",
+        "validation": "Hanya Surat Jalan berstatus DELIVERED (Sudah Diterima) yang dapat diterbitkan Faktur Penjualan oleh tim Keuangan.",
+        "system_response": "Status Surat Jalan menjadi DELIVERED beserta waktu terima, dan dokumen langsung siap ditagihkan pada Modul Keuangan."
+      }
+    },
+    {
+      "step_no": 8,
+      "title": "Mencatat & Memproses Retur Penjualan Multi-Item (Approve / Reject)",
+      "screen_name": "Formulir Buat Retur & Halaman Detail Retur Penjualan",
+      "route": "/sales-returns/create & /sales-returns/{id}",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-8.png]",
+      "arrow_guide": {
+        "target_element": "Pilihan Tipe Retur (GOOD_STOCK / BAD_STOCK_EXPIRED / BAD_STOCK_DAMAGED), baris multi-item, lalu tombol 'Setujui Retur' dan 'Tolak Retur' di halaman detail",
+        "position": "Formulir /sales-returns/create dan header /sales-returns/{id}",
+        "direction": "Panah oranye menunjuk Tipe Retur (1) dan tombol 'Setujui Retur' / 'Tolak Retur' (2)"
+      },
+      "instruction": {
+        "action": "Buka menu 'Pengembalian Barang (Retur)' → klik '+ Buat Retur'. Pilih Pelanggan, Gudang tujuan, Tipe Retur (Barang Bagus atau Rusak/Kedaluwarsa), masukkan 1 atau lebih item beserta nomor batch & alasan, lalu simpan. Supervisor kemudian meninjau di halaman detail untuk menyetujui atau menolak retur.",
+        "example_input": "Tipe: BAD_STOCK_DAMAGED | Item: 1 KARTON Susu UHT | Alasan: Kemasan penyok saat pengiriman",
+        "validation": "Retur Bad Stock otomatis diarahkan ke gudang karantina (BAD_STOCK) agar tidak tercampur stok siap jual. Penolakan retur wajib mengisi alasan.",
+        "system_response": "Saat disetujui, stok bertambah di gudang sesuai kondisi (Good/Bad Stock) di Buku Besar Stok dan dapat dijadikan dasar Credit Note di Keuangan."
+      }
+    },
+    {
+      "step_no": 9,
+      "title": "Menetapkan Target Penjualan Bulanan & Memantau Leaderboard Salesman",
+      "screen_name": "Halaman Target Penjualan & Leaderboard Salesman",
+      "route": "/sales-targets",
+      "screenshot": "[SCREENSHOT: modul-05-langkah-9.png]",
+      "arrow_guide": {
+        "target_element": "Filter Bulan Periode, tombol '+ Tetapkan Target', dan tabel '🏆 Peringkat Salesman Terbaik (Leaderboard)'",
+        "position": "Header kanan atas dan tabel utama /sales-targets",
+        "direction": "Panah biru menunjuk '+ Tetapkan Target' (1) dan kolom Persentase Pencapaian di tabel Leaderboard (2)"
+      },
+      "instruction": {
+        "action": "Buka menu 'Target Penjualan Sales', pilih bulan periode. Klik '+ Tetapkan Target' untuk mengatur target omset Rupiah dan target pelanggan baru per salesman, lalu pantau peringkat real-time pada tabel Leaderboard.",
+        "example_input": "Salesman: Andi | Periode: 2026-12 | Target Omset: Rp 150.000.000 | Target Toko Baru: 10",
+        "validation": "Capaian omset dihitung otomatis dari Sales Order terverifikasi pada bulan berjalan.",
+        "system_response": "Leaderboard menampilkan peringkat salesman, total order, omset riil, persentase pencapaian, dan rasio konversi penawaran."
+      }
+    }
+  ]
+}
