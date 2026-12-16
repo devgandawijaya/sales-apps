@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use App\Http\Middleware\IdentifyTenantMiddleware;
 use App\Http\Middleware\CheckPermissionMiddleware;
 use App\Http\Middleware\EnsureSuperAdminMiddleware;
+use App\Http\Middleware\ApiTokenAuthMiddleware;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -24,6 +25,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => IdentifyTenantMiddleware::class,
             'permission' => CheckPermissionMiddleware::class,
             'superadmin' => EnsureSuperAdminMiddleware::class,
+            'api.token' => ApiTokenAuthMiddleware::class,
+        ]);
+
+        // Mobile Bearer Token endpoints do not use browser cookies/CSRF
+        $middleware->validateCsrfTokens(except: [
+            'api/v1/auth/*',
+            'api/v1/mobile/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

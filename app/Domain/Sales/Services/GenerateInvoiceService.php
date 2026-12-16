@@ -88,35 +88,22 @@ class GenerateInvoiceService
 
     protected function generateInvoiceNumber(int $branchId): string
     {
-        $prefix = sprintf('INV-B%d-%s-', $branchId, date('Ym'));
-        $latest = Invoice::withoutGlobalScopes()
-            ->where('invoice_number', 'like', $prefix . '%')
-            ->orderByDesc('id')
-            ->value('invoice_number');
-
-        $nextSeq = 1;
-        if ($latest) {
-            $parts = explode('-', $latest);
-            $nextSeq = ((int) end($parts)) + 1;
-        }
-
-        do {
-            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
-            $exists = Invoice::withoutGlobalScopes()->where('invoice_number', $candidate)->exists();
-            $nextSeq++;
-        } while ($exists);
-
-        return $candidate;
+        return app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generateInvoiceNumber($branchId, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
     }
 
     protected function generateTaxInvoiceNumber(): string
     {
-        // Indonesian Standard e-Faktur NSFP format: 010.000-YY.XXXXXXXX
+        // Indonesian Standard e-Faktur NSFP format: 010.000-YY.XXXXXXXX (tenant-scoped uniqueness)
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $yearTwoDigits = date('y');
         do {
             $randSuffix = str_pad((string) mt_rand(1, 99999999), 8, '0', STR_PAD_LEFT);
             $candidate = "010.000-{$yearTwoDigits}.{$randSuffix}";
-            $exists = Invoice::withoutGlobalScopes()->where('tax_invoice_number', $candidate)->exists();
+            $exists = Invoice::withoutGlobalScopes()
+                ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+                ->where('tax_invoice_number', $candidate)
+                ->exists();
         } while ($exists);
 
         return $candidate;

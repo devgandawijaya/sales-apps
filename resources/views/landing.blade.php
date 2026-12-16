@@ -5,35 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enterprise Sales & Distribution System | Solusi Terpadu GT & MT Multi-Cabang</title>
     
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        brand: {
-                            50: '#eff6ff',
-                            100: '#dbeafe',
-                            200: '#bfdbfe',
-                            300: '#93c5fd',
-                            400: '#60a5fa',
-                            500: '#3b82f6',
-                            600: '#2563eb',
-                            700: '#1d4ed8',
-                            800: '#1e40af',
-                            900: '#1e3a8a',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    
-    <!-- Google Fonts Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Compiled Local Tailwind CSS + Self-Hosted Font -->
+    @include('partials.assets')
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
     </style>
@@ -122,12 +95,14 @@
         <!-- Background Slider Carousel Canvas -->
         <div class="absolute inset-0 z-0 overflow-hidden select-none pointer-events-none">
             @foreach($slides as $index => $slide)
+                @if(!empty($slide->image_url))
                 <div class="hero-bg-slide absolute inset-0 transition-all duration-1000 ease-in-out {{ $index === 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none' }}" data-index="{{ $index }}">
                     <img src="{{ $slide->image_url }}" 
                          alt="{{ $slide->title }}" 
                          class="w-full h-full object-cover object-center filter brightness-[0.40] contrast-[1.1] transform duration-1000"
-                         onerror="this.src='https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1600&q=80'">
+                         onerror="this.style.display='none'">
                 </div>
+                @endif
             @endforeach
 
             <!-- Subtle Gradient Masking for 100% Crisp Text Contrast -->
@@ -171,22 +146,22 @@
                         </a>
                     </div>
 
-                    <!-- Highlight Badges -->
+                    <!-- Highlight Badges (Live dari Database / Pengaturan Landing) -->
                     <div class="pt-5 grid grid-cols-3 gap-4 border-t border-slate-800/80 text-left">
                         <div class="space-y-0.5">
-                            <p class="text-xs text-slate-400 font-medium">{{ $settings['stats_label_1'] ?? 'Pengujian Sistem' }}</p>
-                            <p class="text-base sm:text-lg font-bold text-white">{{ $settings['stats_value_1'] ?? '100% Lulus' }}</p>
-                            <span class="text-[11px] text-emerald-400 font-semibold">{{ $settings['stats_desc_1'] ?? '45 Skenario Otomatis' }}</span>
+                            <p class="text-xs text-slate-400 font-medium">{{ filled($settings['stats_label_1'] ?? null) ? $settings['stats_label_1'] : 'Perusahaan Aktif' }}</p>
+                            <p class="text-base sm:text-lg font-bold text-white">{{ filled($settings['stats_value_1'] ?? null) ? $settings['stats_value_1'] : number_format($liveStats['active_tenants'] ?? 0) . ' Tenant' }}</p>
+                            <span class="text-[11px] text-emerald-400 font-semibold">{{ filled($settings['stats_desc_1'] ?? null) ? $settings['stats_desc_1'] : 'Tercatat di Sistem' }}</span>
                         </div>
                         <div class="space-y-0.5">
-                            <p class="text-xs text-slate-400 font-medium">{{ $settings['stats_label_2'] ?? 'Kapasitas Simulasi' }}</p>
-                            <p class="text-base sm:text-lg font-bold text-white">{{ $settings['stats_value_2'] ?? '>250 Data' }}</p>
-                            <span class="text-[11px] text-blue-400 font-semibold">{{ $settings['stats_desc_2'] ?? 'Produk & Transaksi Nyata' }}</span>
+                            <p class="text-xs text-slate-400 font-medium">{{ filled($settings['stats_label_2'] ?? null) ? $settings['stats_label_2'] : 'Gudang Distribusi' }}</p>
+                            <p class="text-base sm:text-lg font-bold text-white">{{ filled($settings['stats_value_2'] ?? null) ? $settings['stats_value_2'] : number_format($liveStats['active_warehouses'] ?? 0) . ' Gudang' }}</p>
+                            <span class="text-[11px] text-blue-400 font-semibold">{{ filled($settings['stats_desc_2'] ?? null) ? $settings['stats_desc_2'] : 'Aktif Multi-Cabang' }}</span>
                         </div>
                         <div class="space-y-0.5">
-                            <p class="text-xs text-slate-400 font-medium">{{ $settings['stats_label_3'] ?? 'Hak Akses' }}</p>
-                            <p class="text-base sm:text-lg font-bold text-white">{{ $settings['stats_value_3'] ?? '19 Peran' }}</p>
-                            <span class="text-[11px] text-indigo-400 font-semibold">{{ $settings['stats_desc_3'] ?? 'Otorisasi Granular' }}</span>
+                            <p class="text-xs text-slate-400 font-medium">{{ filled($settings['stats_label_3'] ?? null) ? $settings['stats_label_3'] : 'Hak Akses' }}</p>
+                            <p class="text-base sm:text-lg font-bold text-white">{{ filled($settings['stats_value_3'] ?? null) ? $settings['stats_value_3'] : number_format($liveStats['total_roles'] ?? 0) . ' Peran' }}</p>
+                            <span class="text-[11px] text-indigo-400 font-semibold">{{ filled($settings['stats_desc_3'] ?? null) ? $settings['stats_desc_3'] : number_format($liveStats['total_permissions'] ?? 0) . ' Izin Modul' }}</span>
                         </div>
                     </div>
                 </div>
@@ -202,6 +177,7 @@
                                 <span class="text-xs font-bold text-slate-200">Fokus Operasional Terkini</span>
                             </div>
 
+                            @if($slides->isNotEmpty())
                             <!-- Slide Counter & Controls -->
                             <div class="flex items-center gap-2">
                                 <span id="slide-counter" class="text-xs font-mono font-bold text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded-md border border-blue-800/40">
@@ -216,18 +192,22 @@
                                     </button>
                                 </div>
                             </div>
+                            @endif
                         </div>
 
+                        @if($slides->isNotEmpty())
                         <!-- Active Showcase Slide Detail -->
                         <div class="space-y-3">
                             @foreach($slides as $index => $slide)
                                 <div class="showcase-slide space-y-3 {{ $index === 0 ? '' : 'hidden' }}" data-index="{{ $index }}">
                                     <!-- Slide Image Preview Frame -->
-                                    <div class="w-full h-44 rounded-2xl overflow-hidden relative border border-slate-700/80 group">
+                                    <div class="w-full h-44 rounded-2xl overflow-hidden relative border border-slate-700/80 bg-gradient-to-br from-slate-800 to-indigo-950 group">
+                                        @if(!empty($slide->image_url))
                                         <img src="{{ $slide->image_url }}" 
                                              alt="{{ $slide->title }}" 
                                              class="w-full h-full object-cover transition transform duration-700 group-hover:scale-105"
-                                             onerror="this.src='https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80'">
+                                             onerror="this.style.display='none'">
+                                        @endif
                                         <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent"></div>
                                         @if($slide->badge_text)
                                             <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-blue-600 text-white shadow-md">
@@ -250,9 +230,11 @@
                             @foreach($slides as $index => $slide)
                                 <button type="button" 
                                         onclick="showSlide({{ $index }})" 
-                                        class="slide-thumb flex-1 h-12 rounded-xl overflow-hidden border border-slate-700 hover:border-blue-500 transition relative opacity-70 hover:opacity-100"
+                                        class="slide-thumb flex-1 h-12 rounded-xl overflow-hidden border border-slate-700 bg-slate-800 hover:border-blue-500 transition relative opacity-70 hover:opacity-100"
                                         title="{{ $slide->title }}">
-                                    <img src="{{ $slide->image_url }}" alt="{{ $slide->title }}" class="w-full h-full object-cover">
+                                    @if(!empty($slide->image_url))
+                                    <img src="{{ $slide->image_url }}" alt="{{ $slide->title }}" class="w-full h-full object-cover" onerror="this.style.display='none'">
+                                    @endif
                                 </button>
                             @endforeach
                         </div>
@@ -266,6 +248,14 @@
                                 </button>
                             @endforeach
                         </div>
+                        @else
+                        <div class="py-10 px-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-center space-y-2">
+                            <p class="text-sm font-bold text-white">Platform Distribusi Terintegrasi</p>
+                            <p class="text-xs text-slate-400 leading-relaxed">
+                                Belum ada slide aktif yang dipublikasikan. Administrator dapat menambahkan slide melalui menu Pengaturan Halaman Beranda.
+                            </p>
+                        </div>
+                        @endif
 
                         <!-- Quick Link to Login -->
                         <div class="pt-1">
@@ -277,10 +267,6 @@
                         </div>
                     </div>
                 </div>
-
-            </div>
-        </div>
-    </section>
 
             </div>
         </div>

@@ -132,6 +132,16 @@ class SalesReturnController extends Controller
 
         $validated = $request->validate(array_merge($baseRules, $itemRules));
 
+        if ($isMultiItem) {
+            \App\Support\TenantValidation::assertItemsUnitsMatchProducts($validated['items'], 'items');
+        } else {
+            \App\Support\TenantValidation::assertUnitBelongsToProduct(
+                (int) $validated['product_id'],
+                (int) $validated['product_unit_id'],
+                'product_unit_id'
+            );
+        }
+
         $rawItems = $isMultiItem
             ? $validated['items']
             : [[

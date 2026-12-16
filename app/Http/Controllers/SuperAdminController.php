@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Security\Models\AuditLog;
+use App\Domain\Security\Models\Role;
 use App\Domain\Security\Services\AuditLoggerService;
 use App\Domain\Tenant\Models\SubscriptionPlan;
 use App\Domain\Tenant\Models\Tenant;
@@ -28,6 +30,8 @@ class SuperAdminController extends Controller
 
         $plans = SubscriptionPlan::withCount('subscriptions')->get();
         $recentTenants = Tenant::with('currentSubscription.plan')->latest()->take(10)->get();
+        $rolesCount = Role::count();
+        $auditLogsCount = AuditLog::count();
 
         return view('superadmin.dashboard', compact(
             'totalTenants',
@@ -37,7 +41,9 @@ class SuperAdminController extends Controller
             'mrr',
             'arr',
             'plans',
-            'recentTenants'
+            'recentTenants',
+            'rolesCount',
+            'auditLogsCount'
         ));
     }
 

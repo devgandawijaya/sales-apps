@@ -7,6 +7,7 @@ use App\Domain\Security\Models\Role;
 use App\Domain\Security\Services\AuditLoggerService;
 use App\Domain\Tenant\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class RoleController extends Controller
 {
@@ -70,6 +71,83 @@ class RoleController extends Controller
         );
 
         return redirect()->back()->with('success', "Hak akses untuk peran {$role->name} berhasil disimpan.");
+    }
+
+    /**
+     * Create a new tenant-scoped Custom Role.
+     */
+    public function store(Request $request)
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:80',
+            'description' => 'nullable|string|max:255',
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'integer|exists:permissions,id',
+        ]);
+
+        $baseSlug = Str::slug($validated['name']);
+        if (in_array($baseSlug, ['super-admin', 'superadmin', ''], true)) {
+            return back()->withInput()->with('error', 'Nama peran tersebut dicadangkan oleh sistem.');
+        }
+
+        $slug = $baseSlug;
+        $counter = 1;
+        while (Role::where('slug', $slug)->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))->exists()) {
+            $slug = $baseSlug . '-' . $counter++;
+        }
+
+        $role = Role::create([
+            'tenant_id' => $tenantId,
+            'name' => trim($validated['name']),
+            'slug' => $slug,
+            'description' => $validated['description'] ?? null,
+            'is_system' => false,
+        ]);
+
+        if (!empty($validated['permissions'])) {
+            $role->permissions()->sync($validated['permissions']);
+        }
+
+        AuditLoggerService::log(
+            action: 'ROLE_CREATED',
+            entityType: 'Role',
+            entityId: (string) $role->id,
+            newValues: ['name' => $role->name, 'slug' => $role->slug, 'permission_count' => count($validated['permissions'] ?? [])]
+        );
+
+        return redirect()->route('roles.show', $role->id)->with('success', "Peran kustom {$role->name} berhasil dibuat. Silakan sesuaikan matriks hak aksesnya.");
+    }
+
+    /**
+     * Delete a tenant-scoped Custom Role (system roles and roles assigned to users are protected).
+     */
+    public function destroy(int $id)
+    {
+        $role = Role::withCount('users')->findOrFail($id);
+        $this->authorizeRoleAccess($role, write: true);
+
+        if ($role->is_system || $role->tenant_id === null) {
+            return back()->with('error', 'Peran bawaan sistem tidak dapat dihapus.');
+        }
+
+        if ($role->users_count > 0) {
+            return back()->with('error', "Peran {$role->name} masih digunakan oleh {$role->users_count} pengguna. Pindahkan peran pengguna terlebih dahulu.");
+        }
+
+        $name = $role->name;
+        $role->permissions()->detach();
+        $role->delete();
+
+        AuditLoggerService::log(
+            action: 'ROLE_DELETED',
+            entityType: 'Role',
+            entityId: (string) $id,
+            newValues: ['name' => $name]
+        );
+
+        return redirect()->route('roles.index')->with('success', "Peran kustom {$name} berhasil dihapus.");
     }
 
     protected function authorizeRoleAccess(Role $role, bool $write): void

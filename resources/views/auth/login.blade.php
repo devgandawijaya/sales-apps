@@ -4,10 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Enterprise Sales & Distribution System (GT & MT)</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    @include('partials.assets')
     <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col justify-center items-center p-4">
@@ -65,7 +62,13 @@
         <div class="lg:col-span-7 bg-white text-slate-800 p-8 rounded-3xl shadow-2xl border border-slate-100 space-y-6">
             <div>
                 <h3 class="text-xl font-bold text-slate-900">Masuk ke Akun Anda</h3>
-                <p class="text-xs text-slate-500 mt-1">Silakan masukkan email dan kata sandi, atau pilih akun demo di bawah.</p>
+                <p class="text-xs text-slate-500 mt-1">
+                    @if(app()->environment(['local', 'testing']) && $demoUsers->isNotEmpty())
+                        Silakan masukkan email dan kata sandi, atau pilih akun aktif dari database di bawah.
+                    @else
+                        Silakan masukkan email dan kata sandi akun Anda.
+                    @endif
+                </p>
             </div>
 
             @if(session('success'))
@@ -103,6 +106,9 @@
                 <div>
                     <div class="flex items-center justify-between mb-1">
                         <label class="block text-xs font-semibold text-slate-700">Kata Sandi</label>
+                        @if(\Illuminate\Support\Facades\Route::has('password.request'))
+                            <a href="{{ route('password.request') }}" class="text-[11px] font-semibold text-blue-600 hover:underline">Lupa kata sandi?</a>
+                        @endif
                     </div>
                     <input type="password" name="password" id="passwordInput" placeholder="Masukkan kata sandi Anda" required
                         class="w-full px-4 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition">

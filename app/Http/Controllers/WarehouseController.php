@@ -181,10 +181,20 @@ class WarehouseController extends Controller
     public function destroy(int $id)
     {
         $warehouse = Warehouse::findOrFail($id);
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $hasHistory = $warehouse->stocks()->exists()
-            || DB::table('stock_transfers')->where('from_warehouse_id', $id)->orWhere('to_warehouse_id', $id)->exists()
-            || DB::table('sales_orders')->where('warehouse_id', $id)->exists()
-            || DB::table('stock_ledger_entries')->where('warehouse_id', $id)->exists();
+            || DB::table('stock_transfers')
+                ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+                ->where(fn ($q) => $q->where('from_warehouse_id', $id)->orWhere('to_warehouse_id', $id))
+                ->exists()
+            || DB::table('sales_orders')
+                ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+                ->where('warehouse_id', $id)
+                ->exists()
+            || DB::table('stock_ledger_entries')
+                ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+                ->where('warehouse_id', $id)
+                ->exists();
 
         if ($hasHistory) {
             $warehouse->update(['is_active' => false]);

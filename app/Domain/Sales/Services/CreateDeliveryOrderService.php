@@ -216,24 +216,7 @@ class CreateDeliveryOrderService
 
     protected function generateDoNumber(int $branchId): string
     {
-        $prefix = sprintf('DO-B%d-%s-', $branchId, date('Ym'));
-        $latest = DeliveryOrder::withoutGlobalScopes()
-            ->where('do_number', 'like', $prefix . '%')
-            ->orderByDesc('id')
-            ->value('do_number');
-
-        $nextSeq = 1;
-        if ($latest) {
-            $parts = explode('-', $latest);
-            $nextSeq = ((int) end($parts)) + 1;
-        }
-
-        do {
-            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
-            $exists = DeliveryOrder::withoutGlobalScopes()->where('do_number', $candidate)->exists();
-            $nextSeq++;
-        } while ($exists);
-
-        return $candidate;
+        return app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generateDeliveryOrderNumber($branchId, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
     }
 }

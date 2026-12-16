@@ -25,7 +25,7 @@ class RoutePlanController extends Controller
 
     public function index(Request $request)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
 
         $routesQuery = DB::table('sales_routes')
             ->join('users', 'sales_routes.salesman_id', '=', 'users.id')
@@ -188,7 +188,7 @@ class RoutePlanController extends Controller
 
     public function store(Request $request)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $rawCode = strtoupper(trim((string) $request->input('route_code', '')));
         if ($rawCode === '') {
             $rawCode = $this->codeGenerator->generateRouteCode(
@@ -201,17 +201,21 @@ class RoutePlanController extends Controller
 
         $daysOfWeek = MasterOptions::options('days_of_week');
         $visitFrequencies = MasterOptions::options('visit_frequencies');
+        $routeCodeUnique = $tenantId
+            ? Rule::unique('sales_routes', 'route_code')->where('tenant_id', $tenantId)
+            : Rule::unique('sales_routes', 'route_code');
 
         $validated = $request->validate([
             'branch_id' => $tenantId ? ['required', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:branches,id'],
             'salesman_id' => $tenantId ? ['required', Rule::exists('users', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:users,id'],
-            'route_code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9\-_]+$/'],
+            'route_code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9\-_]+$/', $routeCodeUnique],
             'route_name' => 'required|string|max:100',
             'day_of_week' => ['required', Rule::in(array_keys($daysOfWeek))],
             'visit_frequency' => ['required', Rule::in(array_keys($visitFrequencies))],
         ]);
 
         DB::table('sales_routes')->insert([
+            'tenant_id' => $tenantId,
             'branch_id' => (int) $validated['branch_id'],
             'salesman_id' => (int) $validated['salesman_id'],
             'route_code' => $validated['route_code'],
@@ -362,12 +366,12 @@ class RoutePlanController extends Controller
      */
     public function recordVisit(Request $request)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $noOrderReasons = MasterOptions::options('visit_no_order_reasons');
 
         $validated = $request->validate([
             'customer_id' => $tenantId ? ['required', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:customers,id'],
-            'route_id' => 'nullable|integer|exists:sales_routes,id',
+            'route_id' => $tenantId ? ['nullable', 'integer', Rule::exists('sales_routes', 'id')->where('tenant_id', $tenantId)] : ['nullable', 'integer', 'exists:sales_routes,id'],
             'status' => 'required|in:VISITED,NOT_VISITED,SKIP',
             'reason_code' => ['nullable', 'required_if:status,NOT_VISITED,SKIP', Rule::in(array_keys($noOrderReasons))],
             'is_unplanned' => 'nullable|boolean',

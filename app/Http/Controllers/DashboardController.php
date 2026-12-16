@@ -2,85 +2,158 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Customer\Models\Customer;
-use App\Domain\Organization\Models\Warehouse;
-use App\Domain\Product\Models\Product;
-use App\Domain\Sales\Models\Invoice;
-use App\Domain\Sales\Models\SalesOrder;
-use Carbon\Carbon;
+use App\Domain\Dashboard\Services\DashboardMetricsService;
+use App\Domain\Inventory\Models\Stock;
+use App\Domain\Organization\Models\Branch;
+use App\Domain\Pricing\Models\PriceList;
+use App\Domain\Tenant\TenantContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function __construct(
+        protected DashboardMetricsService $dashboardMetrics
+    ) {}
+
+    public function index(Request $request)
     {
-        // All queries use Tenant-scoped Eloquent models (prevents cross-tenant data leakage)
-        $validStatuses = ['PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'DELIVERED', 'COMPLETED'];
+        $branchId = $this->dashboardMetrics->resolveBranchId($request->query('branch_id'));
+        $period = $request->query('period', 'all_time');
+        $bypassCache = $request->boolean('refresh');
 
-        $totalSo = SalesOrder::count();
-        $totalOmset = (float) SalesOrder::whereIn('status', $validStatuses)->sum('grand_total');
-        $omsetGt = (float) SalesOrder::whereIn('status', $validStatuses)->where('channel', 'GT')->sum('grand_total');
-        $omsetMt = (float) SalesOrder::whereIn('status', $validStatuses)->where('channel', 'MT')->sum('grand_total');
+        $metrics = $this->dashboardMetrics->getMetrics($branchId, $period, $bypassCache);
+        $recentOrders = $this->dashboardMetrics->getRecentOrders($branchId, $metrics['filters']['period'], 5);
+        $branches = Branch::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
 
-        $kpi = [
-            'total_sales_orders' => $totalSo,
-            'total_omset' => $totalOmset,
-            'channel_breakdown' => [
-                'general_trade' => [
-                    'omset' => $omsetGt,
-                    'share_percent' => $totalOmset > 0 ? round(($omsetGt / $totalOmset) * 100, 2) : 0,
+        $kpi = $metrics['kpi'];
+        $aging = $metrics['aging'];
+        $alerts = $metrics['alerts'];
+        $trend = $metrics['trend'];
+        $entities = $metrics['entities'];
+        $filters = $metrics['filters'];
+        $periodOptions = DashboardMetricsService::PERIOD_OPTIONS;
+
+        // Backward-compatible scalar aliases for views/partials
+        $warehouses = $entities['warehouses'];
+        $customersCount = $entities['customers'];
+        $productsCount = $entities['products'];
+
+        // Pre-structured chart payload to avoid inline PHP expressions inside Blade @json()
+        $chartPayload = [
+            'trend' => $trend,
+            'aging' => [
+                'labels' => [
+                    'Lancar (0-30 Hr)',
+                    'Jatuh Tempo (31-60 Hr)',
+                    'Kritis (61-90 Hr)',
+                    'Macet (>90 Hr)',
                 ],
-                'modern_trade' => [
-                    'omset' => $omsetMt,
-                    'share_percent' => $totalOmset > 0 ? round(($omsetMt / $totalOmset) * 100, 2) : 0,
+                'values' => [
+                    $aging['current_0_to_30_days'],
+                    $aging['overdue_31_to_60_days'],
+                    $aging['overdue_61_to_90_days'],
+                    $aging['overdue_over_90_days'],
                 ],
             ],
         ];
 
-        // AR Aging (accurate day difference using startOfDay to avoid Carbon 3 fractional days)
-        $invoices = Invoice::whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])->get();
-        $agingCurrent = 0.0;
-        $aging31to60 = 0.0;
-        $aging61to90 = 0.0;
-        $agingOver90 = 0.0;
-        $today = Carbon::today();
+        // Role-aware dashboard section permissions
+        $user = $request->user();
+        $canSalesView = $user && ($user->isSuperAdmin() || $user->hasPermission('sales', 'view'));
+        $canSalesCreate = $user && ($user->isSuperAdmin() || $user->hasPermission('sales', 'create'));
+        $canSalesApprove = $user && ($user->isSuperAdmin() || $user->hasPermission('sales', 'approve'));
+        $canCrmView = $user && ($user->isSuperAdmin() || $user->hasPermission('crm', 'view'));
+        $canInventoryView = $user && ($user->isSuperAdmin() || $user->hasPermission('inventory', 'view'));
+        $canFinanceView = $user && ($user->isSuperAdmin() || $user->hasPermission('finance', 'view'));
+        $canFinanceApprove = $user && ($user->isSuperAdmin() || $user->hasPermission('finance', 'approve'));
 
-        foreach ($invoices as $inv) {
-            $dueDate = Carbon::parse($inv->due_date)->startOfDay();
-            $overdueDays = $dueDate->isPast() ? (int) $dueDate->diffInDays($today) : 0;
-            $balance = (float) $inv->balance_due;
-
-            if ($overdueDays <= 30) {
-                $agingCurrent += $balance;
-            } elseif ($overdueDays <= 60) {
-                $aging31to60 += $balance;
-            } elseif ($overdueDays <= 90) {
-                $aging61to90 += $balance;
-            } else {
-                $agingOver90 += $balance;
-            }
-        }
-
-        $aging = [
-            'current_0_to_30_days' => $agingCurrent,
-            'overdue_31_to_60_days' => $aging31to60,
-            'overdue_61_to_90_days' => $aging61to90,
-            'overdue_over_90_days' => $agingOver90,
-            'total_outstanding_ar' => $agingCurrent + $aging31to60 + $aging61to90 + $agingOver90,
+        $permissions = [
+            'sales_view' => $canSalesView,
+            'sales_create' => $canSalesCreate,
+            'sales_approve' => $canSalesApprove,
+            'crm_view' => $canCrmView,
+            'inventory_view' => $canInventoryView,
+            'finance_view' => $canFinanceView,
+            'finance_approve' => $canFinanceApprove,
         ];
 
-        $recentOrders = SalesOrder::with('customer')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get()
-            ->map(function (SalesOrder $order) {
-                $order->customer_name = $order->customer?->name ?? '-';
-                return $order;
-            });
+        // Live Onboarding Setup Checklist for new tenants (auto-hides once all 4 core steps are ready)
+        $hasProducts = ($entities['products'] ?? 0) > 0;
+        $hasPriceLists = PriceList::exists();
+        $hasStocks = Stock::where('qty_on_hand', '>', 0)->exists();
+        $hasCustomers = ($entities['customers'] ?? 0) > 0;
+        $onboardingSteps = [
+            [
+                'key' => 'products',
+                'label' => 'Tambah Master Produk',
+                'done' => $hasProducts,
+                'url' => route('products.create'),
+            ],
+            [
+                'key' => 'price_lists',
+                'label' => 'Atur Daftar Harga',
+                'done' => $hasPriceLists,
+                'url' => route('price-lists.create'),
+            ],
+            [
+                'key' => 'stocks',
+                'label' => 'Input Stok Awal / GRN',
+                'done' => $hasStocks,
+                'url' => route('inventory.grn.create'),
+            ],
+            [
+                'key' => 'customers',
+                'label' => 'Daftarkan Pelanggan',
+                'done' => $hasCustomers,
+                'url' => route('customers.create'),
+            ],
+        ];
+        $completedSteps = collect($onboardingSteps)->where('done', true)->count();
+        $onboarding = [
+            'steps' => $onboardingSteps,
+            'completed' => $completedSteps,
+            'total' => count($onboardingSteps),
+            'percent' => (int) round(($completedSteps / max(1, count($onboardingSteps))) * 100),
+            'is_complete' => $completedSteps === count($onboardingSteps),
+        ];
 
-        $warehouses = Warehouse::count();
-        $customersCount = Customer::count();
-        $productsCount = Product::count();
+        return view('dashboard.index', compact(
+            'kpi',
+            'aging',
+            'alerts',
+            'trend',
+            'entities',
+            'filters',
+            'recentOrders',
+            'branches',
+            'periodOptions',
+            'warehouses',
+            'customersCount',
+            'productsCount',
+            'chartPayload',
+            'permissions',
+            'onboarding'
+        ));
+    }
 
-        return view('dashboard.index', compact('kpi', 'aging', 'recentOrders', 'warehouses', 'customersCount', 'productsCount'));
+    public function apiMetrics(Request $request): JsonResponse
+    {
+        $branchId = $this->dashboardMetrics->resolveBranchId($request->query('branch_id'));
+        $period = $request->query('period', 'all_time');
+        $bypassCache = $request->boolean('refresh');
+
+        $metrics = $this->dashboardMetrics->getMetrics($branchId, $period, $bypassCache);
+
+        return response()->json([
+            'filters' => $metrics['filters'],
+            'kpi_summary' => $metrics['kpi'],
+            'ar_aging_schedule' => $metrics['aging'],
+            'operational_alerts' => $metrics['alerts'],
+            'revenue_trend' => $metrics['trend'],
+            'entities' => $metrics['entities'],
+            'tenant' => TenantContext::getTenant()?->name ?? 'Default Global',
+            'server_time' => now()->toDateTimeString(),
+        ], 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     }
 }

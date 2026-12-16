@@ -65,11 +65,11 @@ class ProductController extends Controller
         $stats = [
             'total' => Product::count(),
             'active' => Product::where('is_active', true)->count(),
-            'categories' => Category::where('is_active', true)->count(),
+            'categories' => Category::visibleToTenant()->where('is_active', true)->count(),
             'total_stock_units' => (int) \App\Domain\Inventory\Models\Stock::sum('qty_on_hand'),
         ];
 
-        $categories = Category::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $categories = Category::visibleToTenant()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'type']);
         $baseUoms = MasterOptions::options('base_uoms');
         $promotions = ProductPromotion::with(['triggerProduct:id,sku,name', 'bonusProduct:id,sku,name'])
@@ -83,7 +83,7 @@ class ProductController extends Controller
 
     public function create()
     {
-        $categories = Category::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $categories = Category::visibleToTenant()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $existingBrands = Product::whereNotNull('brand')
             ->where('brand', '!=', '')
             ->distinct()
@@ -143,11 +143,15 @@ class ProductController extends Controller
 
         $taxCategories = MasterOptions::options('tax_categories');
 
+        $categoryRule = $tenantId
+            ? ['required', Rule::exists('categories', 'id')->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))]
+            : ['required', 'exists:categories,id'];
+
         $validated = $request->validate([
             'name' => 'required|string|max:200',
             'sku' => ['required', 'string', 'max:50', 'regex:/^[A-Z0-9\-_]+$/', $skuUnique],
             'barcode' => ['nullable', 'string', 'max:50', $barcodeUnique],
-            'category_id' => 'required|exists:categories,id',
+            'category_id' => $categoryRule,
             'brand' => 'nullable|string|max:100',
             'base_uom' => ['required', 'string', 'max:20', Rule::in(MasterOptions::allUomCodes())],
             'cost_price' => 'required|numeric|min:0',
@@ -269,7 +273,7 @@ class ProductController extends Controller
     public function edit($id)
     {
         $product = Product::with(['units', 'images'])->findOrFail($id);
-        $categories = Category::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $categories = Category::visibleToTenant()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $existingBrands = Product::whereNotNull('brand')
             ->where('brand', '!=', '')
             ->distinct()
@@ -316,11 +320,15 @@ class ProductController extends Controller
             $product->units()->pluck('unit_name')->map(fn ($v) => strtoupper((string) $v))->all()
         )));
 
+        $categoryRule = $tenantId
+            ? ['required', Rule::exists('categories', 'id')->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))]
+            : ['required', 'exists:categories,id'];
+
         $validated = $request->validate([
             'name' => 'required|string|max:200',
             'sku' => ['required', 'string', 'max:50', 'regex:/^[A-Z0-9\-_]+$/', $skuUnique],
             'barcode' => ['nullable', 'string', 'max:50', $barcodeUnique],
-            'category_id' => 'required|exists:categories,id',
+            'category_id' => $categoryRule,
             'brand' => 'nullable|string|max:100',
             'base_uom' => ['required', 'string', 'max:20', Rule::in($allowedUoms)],
             'cost_price' => 'required|numeric|min:0',
@@ -453,8 +461,10 @@ class ProductController extends Controller
         $img = ProductImage::where('product_id', $product->id)->findOrFail($imageId);
 
         $wasPrimary = $img->is_primary || $product->image_path === $img->image_path;
-        if ($img->image_path && !str_starts_with($img->image_path, 'http')) {
-            Storage::disk('public')->delete(ltrim($img->image_path, '/'));
+        $expectedPrefix = 'products/' . ($product->tenant_id ?? 'global') . '/';
+        $cleanPath = ltrim((string) $img->image_path, '/');
+        if ($cleanPath !== '' && !str_starts_with($cleanPath, 'http') && str_starts_with($cleanPath, $expectedPrefix) && !str_contains($cleanPath, '..')) {
+            Storage::disk('public')->delete($cleanPath);
         }
         $img->delete();
 
@@ -473,7 +483,7 @@ class ProductController extends Controller
 
     public function downloadImportTemplate()
     {
-        $sampleCat = Category::where('is_active', true)->value('code') ?? 'CAT-BEV';
+        $sampleCat = Category::visibleToTenant()->where('is_active', true)->value('code') ?? 'CAT-BEV';
         $headers = ['sku', 'name', 'category_code', 'brand', 'base_uom', 'cost_price', 'barcode', 'package_uom', 'conversion_factor'];
         $rows = [
             ['PRD-TEH-350', 'Teh Melati Botol 350ml', $sampleCat, 'Segar Nusantara', 'BOTOL', 3200, '8991002003001', 'DUS', 24],
@@ -508,7 +518,7 @@ class ProductController extends Controller
             return back()->with('error', 'Berkas import kosong atau hanya berisi header tanpa baris data.');
         }
 
-        $categoriesByCode = Category::where('is_active', true)->get(['id', 'code', 'name'])
+        $categoriesByCode = Category::visibleToTenant()->where('is_active', true)->get(['id', 'code', 'name'])
             ->keyBy(fn ($c) => strtoupper(trim($c->code)));
         $defaultCategoryId = $categoriesByCode->first()?->id ?? Category::value('id');
         $validUoms = MasterOptions::allUomCodes();

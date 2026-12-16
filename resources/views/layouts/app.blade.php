@@ -4,11 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'Dashboard') - Enterprise Sales SaaS</title>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Compiled Local Tailwind CSS + Self-Hosted Font -->
+    @include('partials.assets')
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
     </style>
@@ -32,30 +29,45 @@
             </div>
         </div>
 
-        <!-- Navigation Links -->
+        <!-- Navigation Links (Role-Aware RBAC) -->
+        @php
+            $navUser = auth()->user();
+            $canNav = fn (string $mod, string $act = 'view'): bool => $navUser && ($navUser->isSuperAdmin() || $navUser->hasPermission($mod, $act));
+            $showSalesGroup = $canNav('sales', 'view') || $canNav('sales', 'create') || $canNav('sales', 'approve') || $canNav('warehouse', 'view') || $canNav('crm', 'view');
+            $showCatalogGroup = $canNav('products', 'view') || $canNav('sales', 'view');
+            $showLogisticsGroup = $canNav('inventory', 'view');
+            $showFinanceGroup = $canNav('finance', 'view');
+            $showSecurityGroup = $canNav('tenants', 'view') || $canNav('organization', 'view') || $canNav('users', 'view') || $canNav('audit', 'view');
+        @endphp
         <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto text-xs font-semibold">
             <div class="text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Navigasi Utama</div>
             
             <a href="{{ route('dashboard') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('dashboard') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                <span>Dashboard & KPI</span>
+                <span>Dashboard &amp; KPI</span>
             </a>
 
-            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Penjualan & Distribusi</div>
+            @if($showSalesGroup)
+            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Penjualan &amp; Distribusi</div>
 
+            @if($canNav('sales', 'view'))
             <a href="{{ route('sales.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('sales.index') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
                 <span>Pesanan Penjualan</span>
             </a>
+            @endif
 
+            @if($canNav('warehouse', 'view'))
             <a href="{{ route('delivery-orders.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('delivery-orders.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
                 <span>Surat Jalan Pengiriman</span>
             </a>
+            @endif
 
+            @if($canNav('sales', 'view'))
             <a href="{{ route('returns.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('returns.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -67,7 +79,9 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 <span>Surat Penawaran Harga</span>
             </a>
+            @endif
 
+            @if($canNav('sales', 'approve'))
             <a href="{{ route('sales.approvals.index') }}" 
                class="flex items-center justify-between px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('sales.approvals.*') ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <div class="flex items-center gap-3">
@@ -76,51 +90,74 @@
                 </div>
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500/30 text-amber-300">Persetujuan</span>
             </a>
+            @endif
 
+            @if($canNav('sales', 'view'))
             <a href="{{ route('sales.targets.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('sales.targets.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
                 <span>Target Penjualan Sales</span>
             </a>
+            @endif
 
+            @if($canNav('sales', 'create'))
             <a href="{{ route('sales.create') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('sales.create') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                 <span>+ Buat Pesanan Baru</span>
             </a>
+            @endif
 
+            @if($canNav('crm', 'view'))
             <a href="{{ route('customers.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('customers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                <span>Data Pelanggan & Kredit</span>
+                <span>Data Pelanggan &amp; Kredit</span>
             </a>
+            @endif
+            @endif
 
-            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Katalog & Master Harga</div>
+            @if($showCatalogGroup)
+            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Katalog &amp; Master Harga</div>
 
+            @if($canNav('products', 'view'))
             <a href="{{ route('products.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('products.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                <span>Katalog Produk & Satuan</span>
+                <span>Katalog Produk &amp; Satuan</span>
             </a>
+
+            @if(\Illuminate\Support\Facades\Route::has('categories.index'))
+            <a href="{{ route('categories.index') }}" 
+               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('categories.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                <span>Kategori Produk</span>
+            </a>
+            @endif
 
             <a href="{{ route('price-lists.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('price-lists.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
-                <span>Daftar Harga & Diskon</span>
+                <span>Daftar Harga &amp; Diskon</span>
             </a>
+            @endif
 
+            @if($canNav('sales', 'view'))
             <a href="{{ route('routes.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('routes.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
                 <span>Jadwal Kunjungan Toko</span>
             </a>
+            @endif
+            @endif
 
-            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Logistik & Pergudangan</div>
+            @if($showLogisticsGroup)
+            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Logistik &amp; Pergudangan</div>
 
             <a href="{{ route('inventory.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('inventory.index') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                <span>Gudang & Stok Barang</span>
+                <span>Gudang &amp; Stok Barang</span>
             </a>
 
             <a href="{{ route('inventory.grn.index') }}" 
@@ -161,43 +198,64 @@
                 </div>
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-red-500/30 text-red-300">KEDALUWARSA</span>
             </a>
+            @endif
 
-            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Keuangan & Piutang</div>
+            @if($showFinanceGroup)
+            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Keuangan &amp; Piutang</div>
 
             <a href="{{ route('finance.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('finance.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span>Faktur & Tagihan Piutang</span>
+                <span>Faktur &amp; Tagihan Piutang</span>
             </a>
+            @endif
 
-            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Keamanan & Perusahaan</div>
+            @if($showSecurityGroup)
+            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Keamanan &amp; Perusahaan</div>
 
+            @if($canNav('tenants', 'view'))
             <a href="{{ route('tenant.settings') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('tenant.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                 <span>Informasi Perusahaan</span>
             </a>
+            @endif
 
+            @if($canNav('organization', 'view') && \Illuminate\Support\Facades\Route::has('branches.index'))
+            <a href="{{ route('branches.index') }}" 
+               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('branches.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <span>Cabang Distribusi</span>
+            </a>
+            @endif
+
+            @if($canNav('users', 'view'))
             <a href="{{ route('users.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('users.*') || request()->routeIs('roles.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                <span>Pengguna & Hak Akses</span>
+                <span>Pengguna &amp; Hak Akses</span>
             </a>
+            @endif
 
+            @if($canNav('tenants', 'view'))
             <a href="{{ route('master-options.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('master-options.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-                <span>Master Referensi & Dropdown</span>
+                <span>Master Referensi &amp; Dropdown</span>
             </a>
+            @endif
 
+            @if($canNav('audit', 'view'))
             <a href="{{ route('audit.index') }}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('audit.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 <span>Jejak Audit (Audit Log)</span>
             </a>
+            @endif
+            @endif
 
             @if(auth()->check() && auth()->user()->isSuperAdmin())
-                <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Halaman Web & Publik</div>
+                <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Halaman Web &amp; Publik</div>
 
                 <a href="{{ route('landing-settings.index') }}" 
                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('landing-settings.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white' }}">
@@ -217,11 +275,11 @@
         <!-- Current User Profile in Sidebar -->
         <div class="p-4 border-t border-slate-800 bg-slate-950/60">
             @auth
-            <div class="flex items-center justify-between">
-                <div class="truncate">
-                    <span class="block text-xs font-bold text-white truncate">{{ auth()->user()->name }}</span>
-                    <span class="block text-[10px] text-slate-400 truncate">{{ auth()->user()->role_title }} • {{ auth()->user()->branch?->name ?? 'Pusat' }}</span>
-                </div>
+            <div class="flex items-center justify-between gap-2">
+                <a href="{{ \Illuminate\Support\Facades\Route::has('profile.edit') ? route('profile.edit') : '#' }}" class="truncate group block flex-1" title="Profil &amp; Ubah Kata Sandi">
+                    <span class="block text-xs font-bold text-white group-hover:text-blue-400 truncate transition">{{ auth()->user()->name }}</span>
+                    <span class="block text-[10px] text-slate-400 truncate">{{ auth()->user()->role_title }} &bull; {{ auth()->user()->branch?->name ?? 'Pusat' }}</span>
+                </a>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
                     <button type="submit" title="Keluar / Logout" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 hover:text-rose-300 text-slate-400 transition">

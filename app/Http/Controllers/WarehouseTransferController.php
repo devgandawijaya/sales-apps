@@ -267,10 +267,11 @@ class WarehouseTransferController extends Controller
 
     public function receive(Request $request, int $id)
     {
+        $transfer = StockTransfer::findOrFail($id);
         $validated = $request->validate([
             'received_notes' => 'nullable|string|max:500',
             'items' => 'required|array|min:1',
-            'items.*.item_id' => 'required|exists:stock_transfer_items,id',
+            'items.*.item_id' => ['required', Rule::exists('stock_transfer_items', 'id')->where('stock_transfer_id', $transfer->id)],
             'items.*.qty_received' => 'required|integer|min:0',
             'items.*.condition_status' => 'required|in:GOOD,DAMAGED',
         ]);

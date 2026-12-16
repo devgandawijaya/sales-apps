@@ -5,6 +5,7 @@ namespace App\Domain\Organization\Models;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Sales\Models\SalesOrder;
 use App\Domain\Tenant\Traits\BelongsToTenant;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -52,5 +53,10 @@ class Branch extends Model
     public function salesOrders(): HasMany
     {
         return $this->hasMany(SalesOrder::class, 'branch_id');
+    }
+
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class, 'branch_id');
     }
 }

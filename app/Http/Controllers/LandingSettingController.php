@@ -17,6 +17,7 @@ class LandingSettingController extends Controller
 {
     public const CACHE_KEY_SLIDES = 'public:landing:slides';
     public const CACHE_KEY_SETTINGS = 'public:landing:settings';
+    public const CACHE_KEY_STATS = 'public:landing:stats';
 
     /**
      * Display a listing of landing page slides & content settings.
@@ -57,7 +58,7 @@ class LandingSettingController extends Controller
         }
 
         if (empty($imageUrl)) {
-            $imageUrl = 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1600&q=80';
+            $imageUrl = '';
         }
 
         $highestOrder = LandingSlide::max('sort_order') ?? 0;
@@ -232,6 +233,7 @@ class LandingSettingController extends Controller
         try {
             Cache::forget(self::CACHE_KEY_SLIDES);
             Cache::forget(self::CACHE_KEY_SETTINGS);
+            Cache::forget(self::CACHE_KEY_STATS);
         } catch (Throwable $e) {
             Log::warning('Failed to clear public landing cache: ' . $e->getMessage());
         }

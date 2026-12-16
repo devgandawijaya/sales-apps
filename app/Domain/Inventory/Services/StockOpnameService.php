@@ -328,9 +328,8 @@ class StockOpnameService
 
     protected function generateOpnameNumber(int $warehouseId): string
     {
-        $period = Carbon::now()->format('Ym');
-        $random = strtoupper(substr(md5(uniqid((string) $warehouseId, true)), 0, 5));
-        return "OPN-{$period}-{$random}";
+        return app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generateOpnameNumber($warehouseId, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
     }
 }
 

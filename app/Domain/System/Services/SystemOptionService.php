@@ -158,7 +158,7 @@ class SystemOptionService
      */
     public static function getOptions(string $groupKey, ?string $tenantId = null): array
     {
-        $tenantId = $tenantId ?? TenantContext::getTenantId();
+        $tenantId = $tenantId ?? TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $cacheKey = self::cacheKey($groupKey, $tenantId);
 
         return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($groupKey, $tenantId) {

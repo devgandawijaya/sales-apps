@@ -149,8 +149,11 @@
             @csrf
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Kode Gudang *</label>
-                    <input type="text" name="code" required placeholder="WH-SBY-01" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-bold text-slate-700">Kode Gudang <span class="text-slate-400 font-normal">(Otomatis)</span></label>
+                        <button type="button" onclick="fetch('/api/generate-code?type=warehouse&branch_id=' + encodeURIComponent(document.querySelector('#modalAddWarehouse [name=branch_id]')?.value || '')).then(r=>r.json()).then(d=>{ if(d.code) document.getElementById('newWhCodeInput').value = d.code; })" class="text-[10px] font-bold text-blue-600 hover:underline">Auto</button>
+                    </div>
+                    <input type="text" id="newWhCodeInput" name="code" placeholder="Kosongkan = auto-generate" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono uppercase">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Kantor Cabang *</label>

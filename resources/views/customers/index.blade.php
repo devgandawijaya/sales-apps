@@ -35,7 +35,7 @@
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
             <span class="text-xs font-bold text-blue-700 uppercase tracking-wider">Modern Trade (MT)</span>
             <h3 class="text-2xl font-extrabold text-blue-600 mt-1">{{ $stats['mt_count'] }} <span class="text-xs font-normal text-slate-500">DC / Chains</span></h3>
-            <span class="text-[11px] text-slate-400 mt-1 block">Super Indo, Alfamart, dll.</span>
+            <span class="text-[11px] text-slate-400 mt-1 block">Ritel Modern / Minimarket &amp; Supermarket</span>
         </div>
 
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">

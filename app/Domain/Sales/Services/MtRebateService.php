@@ -82,7 +82,8 @@ class MtRebateService
                 continue;
             }
 
-            $rebateNumber = sprintf('RBT-%s-C%d-%03d', str_replace('-', '', $periodMonth), $customer->id, mt_rand(100, 999));
+            $rebateNumber = app(\App\Domain\System\Services\CodeGeneratorService::class)
+                ->generateRebateNumber($periodMonth, $customer->id, $tenantId ?? $customer->tenant_id);
             $rebate = MtRebateRealization::create([
                 'tenant_id' => $tenantId ?? $customer->tenant_id,
                 'branch_id' => $customer->branch_id,

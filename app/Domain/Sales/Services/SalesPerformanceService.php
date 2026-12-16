@@ -17,7 +17,7 @@ class SalesPerformanceService
      */
     public function getMonthlyPerformance(?string $periodDate = null): array
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $date = $periodDate ? Carbon::parse($periodDate) : Carbon::now();
         // Use DATE strings (YYYY-MM-DD) so SQLite & PostgreSQL compare DATE columns identically including the 1st of the month
         $startOfMonth = $date->copy()->startOfMonth()->toDateString();

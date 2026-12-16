@@ -1,0 +1,17 @@
+{
+  "name": "enterprise-sales-distribution",
+  "private": true,
+  "scripts": {
+    "sync:assets": "node scripts/sync-assets.mjs",
+    "build:css": "tailwindcss -i ./resources/css/app.css -o ./public/assets/app.css --minify",
+    "build": "npm run sync:assets && npm run build:css",
+    "watch": "npm run sync:assets && tailwindcss -i ./resources/css/app.css -o ./public/assets/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  },
+  "dependencies": {
+    "@fontsource/plus-jakarta-sans": "^5.2.8",
+    "chart.js": "^4.4.1"
+  }
+}

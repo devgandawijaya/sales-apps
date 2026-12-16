@@ -403,8 +403,11 @@ class FinanceController extends Controller
 
     public function settleMtRebate(Request $request, int $id)
     {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $validated = $request->validate([
-            'applied_invoice_id' => 'nullable|integer|exists:invoices,id',
+            'applied_invoice_id' => $tenantId
+                ? ['nullable', 'integer', Rule::exists('invoices', 'id')->where('tenant_id', $tenantId)]
+                : ['nullable', 'integer', 'exists:invoices,id'],
             'notes' => 'nullable|string|max:255',
         ]);
 
@@ -425,13 +428,15 @@ class FinanceController extends Controller
 
     public function storeCreditNote(Request $request)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $validated = $request->validate([
             'customer_id' => $tenantId ? ['required', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)] : ['required', 'exists:customers,id'],
             'source_type' => 'required|in:SALES_RETURN,MT_REBATE,MANUAL_ADJUSTMENT',
             'source_id' => 'nullable|integer',
             'amount' => 'required|numeric|min:1',
-            'applied_invoice_id' => 'nullable|integer|exists:invoices,id',
+            'applied_invoice_id' => $tenantId
+                ? ['nullable', 'integer', Rule::exists('invoices', 'id')->where('tenant_id', $tenantId)]
+                : ['nullable', 'integer', 'exists:invoices,id'],
             'notes' => 'nullable|string|max:300',
         ]);
 
@@ -457,8 +462,11 @@ class FinanceController extends Controller
 
     public function applyCreditNote(Request $request, int $id)
     {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $validated = $request->validate([
-            'invoice_id' => 'required|integer|exists:invoices,id',
+            'invoice_id' => $tenantId
+                ? ['required', 'integer', Rule::exists('invoices', 'id')->where('tenant_id', $tenantId)]
+                : ['required', 'integer', 'exists:invoices,id'],
         ]);
 
         try {

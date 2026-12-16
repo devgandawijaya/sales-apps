@@ -103,8 +103,8 @@
                 <p class="text-[11px] text-slate-300 mt-1">Pemisahan data otomatis melindungi kerahasiaan antar perusahaan.</p>
             </div>
             <div class="pt-2 border-t border-indigo-900/60 text-[10px] text-indigo-300 flex items-center justify-between">
-                <span>Hak Akses Terpadu: <strong>19 Peran</strong></span>
-                <span>Riwayat Aktivitas: <strong>Tercatat Permanen</strong></span>
+                <span>Hak Akses Terpadu: <strong>{{ number_format($rolesCount ?? 0) }} Peran</strong></span>
+                <span>Riwayat Aktivitas: <strong>{{ number_format($auditLogsCount ?? 0) }} Log</strong></span>
             </div>
         </div>
     </div>

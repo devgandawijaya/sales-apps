@@ -37,7 +37,8 @@ class SalesOrderController extends Controller
                 'users.name as salesman_name'
             );
 
-        if ($tenantId = TenantContext::getTenantId()) {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
+        if ($tenantId) {
             $query->where('sales_orders.tenant_id', $tenantId);
         }
 
@@ -136,6 +137,16 @@ class SalesOrderController extends Controller
 
         $validated = $request->validate(array_merge($baseRules, $itemRules));
 
+        if ($isMultiItem) {
+            \App\Support\TenantValidation::assertItemsUnitsMatchProducts($validated['items'], 'items');
+        } else {
+            \App\Support\TenantValidation::assertUnitBelongsToProduct(
+                (int) $validated['product_id'],
+                (int) $validated['product_unit_id'],
+                'product_unit_id'
+            );
+        }
+
         $customer = Customer::findOrFail($validated['customer_id']);
         $poNumberMt = !empty($validated['po_number_mt']) ? strtoupper(trim($validated['po_number_mt'])) : null;
 
@@ -206,7 +217,7 @@ class SalesOrderController extends Controller
 
     public function show($id)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
 
         $orderQuery = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
@@ -249,7 +260,10 @@ class SalesOrderController extends Controller
             )
             ->get();
 
-        $hasDeliveryOrders = DB::table('delivery_orders')->where('sales_order_id', $id)->exists();
+        $hasDeliveryOrders = DB::table('delivery_orders')
+            ->where('sales_order_id', $id)
+            ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+            ->exists();
         $canCancel = in_array($order->status, ['APPROVED', 'PENDING_APPROVAL', 'DRAFT'], true) && !$hasDeliveryOrders;
 
         return view('sales.show', compact('order', 'items', 'hasDeliveryOrders', 'canCancel'));
@@ -277,7 +291,7 @@ class SalesOrderController extends Controller
 
     public function exportOrders(Request $request)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
 
         $query = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')

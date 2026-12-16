@@ -353,24 +353,7 @@ class RecordPaymentService
 
     protected function generatePaymentNumber(int $branchId): string
     {
-        $prefix = sprintf('PAY-B%d-%s-', $branchId, date('Ym'));
-        $latest = Payment::withoutGlobalScopes()
-            ->where('payment_number', 'like', $prefix . '%')
-            ->orderByDesc('id')
-            ->value('payment_number');
-
-        $nextSeq = 1;
-        if ($latest) {
-            $parts = explode('-', $latest);
-            $nextSeq = ((int) end($parts)) + 1;
-        }
-
-        do {
-            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
-            $exists = Payment::withoutGlobalScopes()->where('payment_number', $candidate)->exists();
-            $nextSeq++;
-        } while ($exists);
-
-        return $candidate;
+        return app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generatePaymentNumber($branchId, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
     }
 }

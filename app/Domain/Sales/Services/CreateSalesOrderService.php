@@ -13,6 +13,7 @@ use App\Domain\Sales\Exceptions\CreditLimitExceededException;
 use App\Domain\Sales\Exceptions\CustomerInactiveException;
 use App\Domain\Sales\Models\SalesOrder;
 use App\Domain\Sales\Models\SalesOrderItem;
+use App\Domain\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -296,21 +297,8 @@ class CreateSalesOrderService
      */
     protected function generateSoNumber(int $branchId, string $channel): string
     {
-        $dateStr = date('Ymd');
-        $prefix = sprintf("SO-%s-%d-%s", strtoupper($channel), $branchId, $dateStr);
-
-        $latestOrder = SalesOrder::where('so_number', 'LIKE', "{$prefix}-%")
-            ->orderBy('id', 'desc')
-            ->first();
-
-        $nextSeq = 1;
-        if ($latestOrder) {
-            $parts = explode('-', $latestOrder->so_number);
-            $lastNum = (int) end($parts);
-            $nextSeq = $lastNum + 1;
-        }
-
-        return sprintf("%s-%04d", $prefix, $nextSeq);
+        return app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generateSalesOrderNumber($branchId, $channel, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
     }
 }
 

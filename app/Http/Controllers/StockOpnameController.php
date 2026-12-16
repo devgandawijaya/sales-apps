@@ -119,9 +119,10 @@ class StockOpnameController extends Controller
 
     public function recordCount(Request $request, int $id)
     {
+        $opname = StockOpname::findOrFail($id);
         $validated = $request->validate([
             'items' => 'required|array|min:1',
-            'items.*.item_id' => 'required|exists:stock_opname_items,id',
+            'items.*.item_id' => ['required', Rule::exists('stock_opname_items', 'id')->where('stock_opname_id', $opname->id)],
             'items.*.physical_qty' => 'required|integer|min:0',
             'items.*.reason_code' => ['nullable', 'string', Rule::in(array_keys(MasterOptions::OPNAME_REASONS))],
             'items.*.notes' => 'nullable|string|max:255',

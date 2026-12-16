@@ -81,6 +81,8 @@ class InboundGrnController extends Controller
             'items.*.zone_code' => 'nullable|string|max:30',
         ]);
 
+        \App\Support\TenantValidation::assertItemsUnitsMatchProducts($validated['items'], 'items');
+
         try {
             $grn = $this->grnService->receiveGoods(
                 warehouseId: (int) $validated['warehouse_id'],

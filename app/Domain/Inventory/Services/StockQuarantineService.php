@@ -67,7 +67,8 @@ class StockQuarantineService
                 throw new InvalidArgumentException("Jumlah karantina ({$moveQty}) melebihi stok bebas tersedia ({$available}).");
             }
 
-            $refNumber = 'QRN-' . date('Ymd') . '-' . strtoupper(substr(md5((string) $sourceStock->id . microtime(true)), 0, 5));
+            $refNumber = app(\App\Domain\System\Services\CodeGeneratorService::class)
+                ->generateQuarantineRef($tenantId ?? $sourceStock->tenant_id);
             $unitCost = (float) ($sourceStock->product?->cost_price ?? 0.0);
             $expiryDate = $sourceStock->expiry_date?->toDateString();
 

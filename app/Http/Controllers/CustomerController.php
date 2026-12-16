@@ -104,21 +104,8 @@ class CustomerController extends Controller
             $validated['term_of_payment'] = 0;
         }
 
-        $prefix = 'CUST-' . $validated['channel'] . '-' . date('ym') . '-';
-        $latestCode = Customer::withoutGlobalScopes()
-            ->where('code', 'like', $prefix . '%')
-            ->orderByDesc('id')
-            ->value('code');
-        $nextSeq = 1;
-        if ($latestCode) {
-            $parts = explode('-', $latestCode);
-            $nextSeq = ((int) end($parts)) + 1;
-        }
-        do {
-            $code = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
-            $exists = Customer::withoutGlobalScopes()->where('code', $code)->exists();
-            $nextSeq++;
-        } while ($exists);
+        $code = app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generateCustomerCode($validated['channel'], TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
 
         DB::transaction(function () use ($validated, $code) {
             $customer = Customer::create([
@@ -146,7 +133,7 @@ class CustomerController extends Controller
             if ($validated['channel'] === 'MT') {
                 ModernTradeAgreement::create([
                     'customer_id' => $customer->id,
-                    'contract_number' => 'MTA-' . date('Ym') . '-' . strtoupper(Str::random(5)),
+                    'contract_number' => app(\App\Domain\System\Services\CodeGeneratorService::class)->generateMtaContractNumber(TenantContext::getTenantId()),
                     'start_date' => now()->startOfYear(),
                     'end_date' => now()->endOfYear(),
                     'listing_fee_total' => $validated['listing_fee'] ?? 0,
@@ -271,7 +258,7 @@ class CustomerController extends Controller
                 ModernTradeAgreement::updateOrCreate(
                     ['customer_id' => $customer->id],
                     [
-                        'contract_number' => $existingMta?->contract_number ?? ('MTA-' . date('Ym') . '-' . strtoupper(Str::random(5))),
+                        'contract_number' => $existingMta?->contract_number ?? app(\App\Domain\System\Services\CodeGeneratorService::class)->generateMtaContractNumber(TenantContext::getTenantId()),
                         'start_date' => $existingMta?->start_date ?? now()->startOfYear(),
                         'end_date' => $existingMta?->end_date ?? now()->endOfYear(),
                         'listing_fee_total' => $validated['listing_fee'] ?? ($existingMta?->listing_fee_total ?? 0),

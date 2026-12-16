@@ -484,9 +484,8 @@ class InterBranchTransferService
 
     protected function generateTransferNumber(int $fromWarehouseId): string
     {
-        $period = Carbon::now()->format('Ym');
-        $random = strtoupper(substr(md5(uniqid((string) $fromWarehouseId, true)), 0, 5));
-        return "TRF-{$period}-{$random}";
+        return app(\App\Domain\System\Services\CodeGeneratorService::class)
+            ->generateTransferNumber($fromWarehouseId, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
     }
 }
 

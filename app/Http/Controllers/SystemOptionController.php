@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Organization\Models\Branch;
+use App\Domain\Organization\Models\Warehouse;
+use App\Domain\Product\Models\Product;
 use App\Domain\Security\Services\AuditLoggerService;
 use App\Domain\System\Models\SystemOption;
 use App\Domain\System\Services\CodeGeneratorService;
@@ -152,7 +155,18 @@ class SystemOptionController extends Controller
     public function generateCodeApi(Request $request)
     {
         $type = strtolower((string) $request->query('type', 'sku'));
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
+
+        // Strictly block cross-tenant entity probing on optional reference IDs
+        if ($request->filled('warehouse_id') && !Warehouse::whereKey((int) $request->query('warehouse_id'))->exists()) {
+            return response()->json(['error' => 'Gudang tidak ditemukan pada perusahaan Anda.'], 404);
+        }
+        if ($request->filled('product_id') && !Product::whereKey((int) $request->query('product_id'))->exists()) {
+            return response()->json(['error' => 'Produk tidak ditemukan pada perusahaan Anda.'], 404);
+        }
+        if ($request->filled('branch_id') && !Branch::whereKey((int) $request->query('branch_id'))->exists()) {
+            return response()->json(['error' => 'Cabang tidak ditemukan pada perusahaan Anda.'], 404);
+        }
 
         return match ($type) {
             'sku', 'product' => response()->json([
@@ -191,6 +205,12 @@ class SystemOptionController extends Controller
                     (string) $request->query('day_of_week', 'MONDAY'),
                     $tenantId
                 ),
+            ]),
+            'branch' => response()->json([
+                'code' => $this->codeGenerator->generateBranchCode($tenantId),
+            ]),
+            'category' => response()->json([
+                'code' => $this->codeGenerator->generateCategoryCode($tenantId),
             ]),
             default => response()->json(['error' => 'Tipe generator kode tidak dikenali.'], 422),
         };

@@ -86,7 +86,7 @@
                                         <img src="{{ $slide->image_url }}" 
                                              alt="{{ $slide->title }}" 
                                              class="w-full h-full object-cover transition transform group-hover:scale-105"
-                                             onerror="this.src='https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=400&q=80'">
+                                             onerror="this.style.display='none'">
                                         <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900/80 text-white">
                                             #{{ $slide->sort_order }}
                                         </span>
@@ -213,29 +213,29 @@
                         </div>
                     </div>
 
-                    <!-- 3 Statistik Ringkas -->
+                    <!-- 3 Statistik Ringkas (Kosongkan untuk otomatis memakai data live database) -->
                     <div class="pt-3 border-t border-slate-100 space-y-3">
-                        <span class="font-bold text-slate-800 block">Tiga Metrik Ringkas</span>
+                        <span class="font-bold text-slate-800 block">Tiga Metrik Ringkas (Opsional Override)</span>
 
                         <!-- Metrik 1 -->
                         <div class="grid grid-cols-3 gap-2">
-                            <input type="text" name="stats_label_1" value="{{ $settings['stats_label_1'] ?? 'Pengujian Sistem' }}" placeholder="Label 1" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
-                            <input type="text" name="stats_value_1" value="{{ $settings['stats_value_1'] ?? '100% Lulus' }}" placeholder="Nilai 1" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold">
-                            <input type="text" name="stats_desc_1" value="{{ $settings['stats_desc_1'] ?? '45 Skenario Otomatis' }}" placeholder="Ket 1" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
+                            <input type="text" name="stats_label_1" value="{{ $settings['stats_label_1'] ?? '' }}" placeholder="Label 1 (Otomatis DB)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
+                            <input type="text" name="stats_value_1" value="{{ $settings['stats_value_1'] ?? '' }}" placeholder="Nilai 1 (Otomatis DB)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold">
+                            <input type="text" name="stats_desc_1" value="{{ $settings['stats_desc_1'] ?? '' }}" placeholder="Ket 1" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
                         </div>
 
                         <!-- Metrik 2 -->
                         <div class="grid grid-cols-3 gap-2">
-                            <input type="text" name="stats_label_2" value="{{ $settings['stats_label_2'] ?? 'Kapasitas Simulasi' }}" placeholder="Label 2" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
-                            <input type="text" name="stats_value_2" value="{{ $settings['stats_value_2'] ?? '>250 Data' }}" placeholder="Nilai 2" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold">
-                            <input type="text" name="stats_desc_2" value="{{ $settings['stats_desc_2'] ?? 'Produk & Transaksi Nyata' }}" placeholder="Ket 2" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
+                            <input type="text" name="stats_label_2" value="{{ $settings['stats_label_2'] ?? '' }}" placeholder="Label 2 (Otomatis DB)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
+                            <input type="text" name="stats_value_2" value="{{ $settings['stats_value_2'] ?? '' }}" placeholder="Nilai 2 (Otomatis DB)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold">
+                            <input type="text" name="stats_desc_2" value="{{ $settings['stats_desc_2'] ?? '' }}" placeholder="Ket 2" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
                         </div>
 
                         <!-- Metrik 3 -->
                         <div class="grid grid-cols-3 gap-2">
-                            <input type="text" name="stats_label_3" value="{{ $settings['stats_label_3'] ?? 'Hak Akses' }}" placeholder="Label 3" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
-                            <input type="text" name="stats_value_3" value="{{ $settings['stats_value_3'] ?? '19 Peran' }}" placeholder="Nilai 3" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold">
-                            <input type="text" name="stats_desc_3" value="{{ $settings['stats_desc_3'] ?? 'Otorisasi Granular' }}" placeholder="Ket 3" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
+                            <input type="text" name="stats_label_3" value="{{ $settings['stats_label_3'] ?? '' }}" placeholder="Label 3 (Otomatis DB)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
+                            <input type="text" name="stats_value_3" value="{{ $settings['stats_value_3'] ?? '' }}" placeholder="Nilai 3 (Otomatis DB)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold">
+                            <input type="text" name="stats_desc_3" value="{{ $settings['stats_desc_3'] ?? '' }}" placeholder="Ket 3" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]">
                         </div>
                     </div>
 

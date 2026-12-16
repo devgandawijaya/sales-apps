@@ -65,6 +65,7 @@ class ApproveSalesOrderService
 
             $blockingInvoice = DB::table('invoices')
                 ->where('customer_id', $customer->id)
+                ->when($order->tenant_id, fn ($q) => $q->where('tenant_id', $order->tenant_id))
                 ->whereIn('status', ['UNPAID', 'OVERDUE', 'PARTIAL'])
                 ->where('due_date', '<', $overdueThreshold)
                 ->where('balance_due', '>', 0)

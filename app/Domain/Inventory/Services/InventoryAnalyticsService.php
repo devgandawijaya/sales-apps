@@ -19,7 +19,7 @@ class InventoryAnalyticsService
         ?string $severityFilter = null,
         ?string $search = null
     ): Collection {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
         $cutoffDate = Carbon::today()->addDays($daysThreshold)->toDateString();
 
         $query = Stock::with(['product', 'warehouse'])
@@ -107,7 +107,7 @@ class InventoryAnalyticsService
      */
     public function getInventoryValuationSummary(?int $warehouseId = null): array
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
 
         $query = DB::table('stocks')
             ->join('products', 'stocks.product_id', '=', 'products.id')

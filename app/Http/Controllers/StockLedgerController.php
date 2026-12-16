@@ -59,9 +59,19 @@ class StockLedgerController extends Controller
         return view('inventory.ledger.index', compact('entries', 'warehouses', 'entryTypes', 'referenceTypes'));
     }
 
+    protected function resolveTenantWarehouseId(Request $request): ?int
+    {
+        if (!$request->filled('warehouse_id')) {
+            return null;
+        }
+
+        $id = (int) $request->warehouse_id;
+        return Warehouse::whereKey($id)->exists() ? $id : -1;
+    }
+
     public function expiryAlerts(Request $request)
     {
-        $warehouseId = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
+        $warehouseId = $this->resolveTenantWarehouseId($request);
         $threshold = $request->filled('threshold') ? (int) $request->threshold : 90;
         $severity = $request->filled('severity') ? strtoupper((string) $request->severity) : null;
         $search = $request->filled('search') ? (string) $request->search : null;
@@ -102,7 +112,7 @@ class StockLedgerController extends Controller
 
     public function exportExpiryAlerts(Request $request)
     {
-        $warehouseId = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
+        $warehouseId = $this->resolveTenantWarehouseId($request);
         $threshold = $request->filled('threshold') ? (int) $request->threshold : 90;
         $severity = $request->filled('severity') ? strtoupper((string) $request->severity) : null;
         $search = $request->filled('search') ? (string) $request->search : null;
@@ -146,7 +156,7 @@ class StockLedgerController extends Controller
 
     public function printExpiryAlerts(Request $request)
     {
-        $warehouseId = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
+        $warehouseId = $this->resolveTenantWarehouseId($request);
         $threshold = $request->filled('threshold') ? (int) $request->threshold : 90;
         $severity = $request->filled('severity') ? strtoupper((string) $request->severity) : null;
         $search = $request->filled('search') ? (string) $request->search : null;

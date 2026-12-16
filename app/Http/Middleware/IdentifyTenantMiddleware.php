@@ -16,9 +16,29 @@ class IdentifyTenantMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $tenant = $this->resolveTenant($request);
         $isExemptRoute = $request->is('logout', 'login', 'login/*', 'register-tenant', 'superadmin', 'superadmin/*');
-        $isSuperAdmin = auth()->check() && auth()->user()->isSuperAdmin();
+        $isAuthenticated = auth()->check();
+        $isSuperAdmin = $isAuthenticated && auth()->user()->isSuperAdmin();
+
+        // Defense-in-depth: strip any client-submitted tenant_id spoof attempt for non-SuperAdmin users
+        if ($isAuthenticated && !$isSuperAdmin) {
+            $request->request->remove('tenant_id');
+            $request->query->remove('tenant_id');
+        }
+
+        $tenant = $this->resolveTenant($request);
+
+        // Authenticated non-SuperAdmin users MUST have a valid bound tenant; never fall through to another tenant
+        if ($isAuthenticated && !$isSuperAdmin && !$isExemptRoute && !$tenant) {
+            $msg = 'Akun Anda tidak terhubung ke perusahaan (tenant) yang valid. Silakan hubungi administrator.';
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $msg,
+                ], 403);
+            }
+            abort(403, $msg);
+        }
 
         if ($tenant) {
             // Check if tenant is suspended or expired (skip blocking on auth/superadmin routes so users can log out or admins can reactivate)
@@ -53,19 +73,19 @@ class IdentifyTenantMiddleware
     }
 
     /**
-     * Resolve tenant safely without allowing cross-tenant header hijacking.
+     * Resolve tenant safely without allowing cross-tenant header or parameter hijacking.
      */
     protected function resolveTenant(Request $request): ?Tenant
     {
-        // 1. Authenticated regular users are STRICTLY pinned to their own tenant (prevents X-Tenant-ID hijacking)
+        // 1. Authenticated regular users are STRICTLY pinned to their own tenant (prevents X-Tenant-ID / subdomain hijacking)
         if (auth()->check()) {
             $user = auth()->user();
-            if (!$user->isSuperAdmin() && $user->tenant_id) {
-                return $user->tenant;
+            if (!$user->isSuperAdmin()) {
+                return $user->tenant_id ? $user->tenant : null;
             }
         }
 
-        // 2. Header lookup (allowed for API pre-auth or SuperAdmin inspection) — UUID-safe for PostgreSQL
+        // 2. Header lookup (allowed strictly for SuperAdmin inspection or pre-auth public API) — UUID-safe for PostgreSQL
         $headerIdentifier = $request->header('X-Tenant-Domain') ?? $request->header('X-Tenant-ID');
         if ($headerIdentifier) {
             $tenant = Tenant::where(function ($q) use ($headerIdentifier) {

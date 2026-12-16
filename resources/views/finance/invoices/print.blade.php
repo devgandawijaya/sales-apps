@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Faktur Penjualan - {{ $invoice->invoice_number }}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @include('partials.assets')
     <style>
         @media print {
             .no-print { display: none !important; }

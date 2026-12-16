@@ -2,14 +2,18 @@
 
 namespace App\Domain\Customer\Models;
 
+use App\Domain\Tenant\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ModernTradeAgreement extends Model
 {
+    use BelongsToTenant;
+
     protected $table = 'modern_trade_agreements';
 
     protected $fillable = [
+        'tenant_id',
         'customer_id',
         'contract_number',
         'start_date',
@@ -39,4 +43,3 @@ class ModernTradeAgreement extends Model
         return $this->belongsTo(Customer::class, 'customer_id');
     }
 }
-

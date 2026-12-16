@@ -89,13 +89,16 @@ class SalesQuotationController extends Controller
             'items.*.discount_nominal' => 'nullable|numeric|min:0',
         ]);
 
+        \App\Support\TenantValidation::assertItemsUnitsMatchProducts($validated['items'], 'items');
+
         try {
             $quotation = DB::transaction(function () use ($validated) {
                 $customer = Customer::findOrFail($validated['customer_id']);
                 $branch = Branch::findOrFail($validated['branch_id']);
                 $salesmanId = auth()->id() ?? 1;
 
-                $quotationNumber = 'QUO-' . date('Ym') . '-' . strtoupper(Str::random(5));
+                $quotationNumber = app(\App\Domain\System\Services\CodeGeneratorService::class)
+                    ->generateQuotationNumber($branch->id, TenantContext::getTenantId() ?? auth()->user()?->tenant_id);
 
                 $subtotal = 0.0;
                 $totalDiscount = 0.0;

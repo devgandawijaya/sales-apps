@@ -23,14 +23,15 @@ class InventoryController extends Controller
 
     public function index(Request $request)
     {
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
 
         $query = DB::table('stocks')
             ->join('warehouses', 'stocks.warehouse_id', '=', 'warehouses.id')
             ->join('products', 'stocks.product_id', '=', 'products.id')
             ->leftJoin('warehouse_products', function ($join) {
                 $join->on('warehouse_products.warehouse_id', '=', 'stocks.warehouse_id')
-                     ->on('warehouse_products.product_id', '=', 'stocks.product_id');
+                     ->on('warehouse_products.product_id', '=', 'stocks.product_id')
+                     ->on('warehouse_products.tenant_id', '=', 'stocks.tenant_id');
             })
             ->select(
                 'stocks.*',
@@ -94,7 +95,7 @@ class InventoryController extends Controller
     {
         $warehouseId = (int) $request->query('warehouse_id', 0);
         $productId = (int) $request->query('product_id', 0);
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
 
         if ($warehouseId <= 0 || $productId <= 0) {
             return response()->json([
@@ -104,6 +105,17 @@ class InventoryController extends Controller
                 'suggested_batch_number' => null,
                 'mapping' => null,
             ]);
+        }
+
+        // Strictly verify warehouse & product belong to active tenant (blocks cross-tenant probing)
+        if (!Warehouse::whereKey($warehouseId)->exists() || !Product::whereKey($productId)->exists()) {
+            return response()->json([
+                'existing_warehouse_qty' => 0,
+                'existing_system_qty' => 0,
+                'has_existing_stock' => false,
+                'suggested_batch_number' => null,
+                'mapping' => null,
+            ], 404);
         }
 
         $existingWarehouseQty = (int) Stock::where('warehouse_id', $warehouseId)
@@ -140,7 +152,24 @@ class InventoryController extends Controller
     {
         $warehouseId = (int) $request->query('warehouse_id', 0);
         $productId = (int) $request->query('product_id', 0);
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()?->tenant_id;
+
+        if ($warehouseId > 0 && !Warehouse::whereKey($warehouseId)->exists()) {
+            return response()->json([
+                'warehouse_id' => $warehouseId,
+                'product_id' => $productId,
+                'total_reserved_orders' => 0,
+                'orders' => [],
+            ], 404);
+        }
+        if ($productId > 0 && !Product::whereKey($productId)->exists()) {
+            return response()->json([
+                'warehouse_id' => $warehouseId,
+                'product_id' => $productId,
+                'total_reserved_orders' => 0,
+                'orders' => [],
+            ], 404);
+        }
 
         $rows = DB::table('sales_order_items')
             ->join('sales_orders', 'sales_order_items.sales_order_id', '=', 'sales_orders.id')

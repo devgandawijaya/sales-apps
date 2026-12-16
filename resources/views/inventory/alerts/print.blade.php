@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Laporan Peringatan Kadaluwarsa FEFO</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @include('partials.assets')
     <style>@media print { .no-print { display: none !important; } body { background: #fff !important; } }</style>
 </head>
 <body class="bg-slate-100 text-slate-900 p-6 font-sans text-xs">
