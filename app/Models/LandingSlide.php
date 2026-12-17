@@ -27,6 +27,15 @@ class LandingSlide extends Model
         'sort_order' => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        $flush = static function (): void {
+            \Illuminate\Support\Facades\Cache::forget(\App\Http\Controllers\LandingSettingController::CACHE_KEY_SLIDES);
+        };
+        static::saved($flush);
+        static::deleted($flush);
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true)->orderBy('sort_order', 'asc')->orderBy('id', 'asc');

@@ -7,9 +7,14 @@
     "build": "npm run sync:assets && npm run build:css",
     "watch": "npm run sync:assets && tailwindcss -i ./resources/css/app.css -o ./public/assets/app.css --watch",
     "capture:screenshots": "node scripts/capture-tutorial-screenshots.mjs",
-    "generate:ppt": "node scripts/generate-tutorial-docs-and-pptx.mjs"
+    "generate:ppt": "node scripts/generate-tutorial-docs-and-pptx.mjs",
+    "generate:spec-ppt": "node scripts/generate-deployment-spec-pptx.mjs",
+    "generate:videos": "node scripts/generate-tutorial-videos.mjs",
+    "generate:live-videos": "node scripts/generate-live-screen-recordings.mjs"
   },
   "devDependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "msedge-tts": "^2.1.1",
     "pptxgenjs": "^4.0.1",
     "puppeteer-core": "^26.2.0",
     "tailwindcss": "^3.4.17"

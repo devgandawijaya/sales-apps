@@ -256,6 +256,19 @@
             <?php endif; ?>
             <?php endif; ?>
 
+            <?php if(auth()->guard()->check()): ?>
+            <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Panduan &amp; Pelatihan</div>
+
+            <a href="<?php echo e(route('tutorials.index')); ?>"
+               class="flex items-center justify-between px-3.5 py-2.5 rounded-xl transition <?php echo e(request()->routeIs('tutorials.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'hover:bg-slate-800 text-slate-400 hover:text-white'); ?>">
+                <div class="flex items-center gap-3">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    <span>Manajemen Tutorial</span>
+                </div>
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-bold <?php echo e(request()->routeIs('tutorials.*') ? 'bg-white/20 text-white' : 'bg-blue-500/20 text-blue-300'); ?>">PPT &amp; Video</span>
+            </a>
+            <?php endif; ?>
+
             <?php if(auth()->check() && auth()->user()->isSuperAdmin()): ?>
                 <div class="pt-4 text-[10px] uppercase font-bold text-slate-500 px-3 pb-2 tracking-wider">Halaman Web &amp; Publik</div>
 

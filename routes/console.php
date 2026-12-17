@@ -79,6 +79,16 @@ Artisan::command('app:expire-credit-overrides', function () {
     $this->info("Kedaluwarsa override kredit sementara selesai: {$expired} catatan diubah menjadi EXPIRED.");
 })->purpose('Expire temporary customer credit overrides past override_expires_at');
 
+/**
+ * Tutorial System Sync:
+ * Reconciles system-managed PPT & Video cards against docs/tutorial-ppt/modules/modul-*.json.
+ */
+Artisan::command('app:sync-tutorials {--force : Paksa perbarui seluruh kartu sistem}', function () {
+    $actor = \App\Models\User::withoutGlobalScopes()->where('role_title', 'SUPERADMIN')->first();
+    $log = app(\App\Services\TutorialSyncService::class)->sync($actor, (bool) $this->option('force'));
+    $this->info("Sinkronisasi tutorial selesai: +{$log->created_count} dibuat, ~{$log->updated_count} diperbarui, -{$log->deleted_count} dihapus, {$log->unchanged_count} tetap.");
+})->purpose('Sync system-managed PPT and Video tutorial cards');
+
 // Register production daily schedules
 Schedule::command('app:sync-overdue-invoices')->dailyAt('00:10')->withoutOverlapping();
 Schedule::command('app:expire-credit-overrides')->dailyAt('00:15')->withoutOverlapping();

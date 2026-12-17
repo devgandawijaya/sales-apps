@@ -33,6 +33,7 @@ use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\SystemOptionController;
 use App\Http\Controllers\InboundGrnController;
+use App\Http\Controllers\TutorialController;
 use App\Models\LandingSlide;
 use App\Models\LandingSetting;
 use App\Domain\Tenant\TenantContext;
@@ -343,6 +344,15 @@ Route::middleware(['auth'])->group(function () {
 
     // Audit Trail
     Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit.view')->name('audit.index');
+
+    // Pusat & Manajemen Tutorial (Semua user login dapat melihat; Sync & Pengisian Link Embed khusus Super Admin)
+    Route::get('/tutorials', [TutorialController::class, 'index'])->name('tutorials.index');
+    Route::middleware(['superadmin'])->group(function () {
+        Route::post('/tutorials/sync', [TutorialController::class, 'sync'])->name('tutorials.sync');
+        Route::put('/tutorials/{tutorial}/embed', [TutorialController::class, 'updateEmbed'])->name('tutorials.embed.update');
+        Route::post('/tutorials/manual', [TutorialController::class, 'storeManual'])->name('tutorials.manual.store');
+        Route::delete('/tutorials/{tutorial}', [TutorialController::class, 'destroy'])->name('tutorials.destroy');
+    });
 
     // Super Admin SaaS Platform Control (Strictly protected by superadmin middleware)
     Route::prefix('superadmin')->middleware(['superadmin'])->name('superadmin.')->group(function () {
